@@ -1,0 +1,157 @@
+import { createContext, useContext, useRef, type ReactNode } from 'react'
+import { createStore, useStore } from 'zustand'
+import type { Object3D } from 'three'
+import type { SceneConfig, SceneObjectConfig, ModelAsset, Vec3 } from '../types/config'
+import { normalizeObjects, normalizeAssets } from '../utils/config.normalize'
+
+// ─── Store shape ───────────────────────────────────────────────────────────────
+
+export interface SceneState {
+  config: SceneConfig
+  /** Flat map of all scene object instances */
+  objectsMap: Record<string, SceneObjectConfig>
+  /** Flat map of all assets (models), with modelType filled in */
+  assetsMap: Record<string, ModelAsset>
+  selectedId: string | null
+  hoveredId: string | null
+  /** Currently active controls preset ID (runtime state, independent of config) */
+  activeControlsId: string | null
+  /**
+   * ID of the object whose tooltip is currently hovered.
+   * Non-null → controls are paused; tooltip stays visible even when 3D hover ends.
+   */
+  lockedTooltipId: string | null
+  /** True while Three.js LoadingManager is active (models downloading) */
+  isLoading: boolean
+  /** Loading progress 0–100 */
+  loadingProgress: number
+  /** Three.js Object3D refs registered as objects mount */
+  objectRefs: Map<string, Object3D>
+  /** Container DOM element — set by SceneConfigurator, used to dispatch object events */
+  containerEl: HTMLElement | null
+  /**
+   * Current camera look-at target — drives OrbitControls pivot.
+   * Animated by CameraController via GSAP; initialized from config.camera.target.
+   */
+  cameraTarget: Vec3
+
+  setSelected: (id: string | null) => void
+  setHovered: (id: string | null) => void
+  setActiveControls: (id: string | null) => void
+  setLockedTooltipId: (id: string | null) => void
+  setLoadingState: (isLoading: boolean, progress: number) => void
+  setContainerEl: (el: HTMLElement | null) => void
+  setCameraTarget: (target: Vec3) => void
+  registerRef: (id: string, ref: Object3D) => void
+  unregisterRef: (id: string) => void
+  patchConfig: (patch: Partial<SceneConfig>) => void
+  patchObject: (id: string, patch: Partial<SceneObjectConfig>) => void
+  resetConfig: () => void
+}
+
+// ─── Store factory ─────────────────────────────────────────────────────────────
+
+export type SceneStoreApi = ReturnType<typeof createSceneStore>
+
+function createSceneStore(initialConfig: SceneConfig) {
+  return createStore<SceneState>((set) => ({
+    config: initialConfig,
+    objectsMap: normalizeObjects(initialConfig),
+    assetsMap: normalizeAssets(initialConfig),
+    selectedId: null,
+    hoveredId: null,
+    activeControlsId: initialConfig.activeControls ?? null,
+    lockedTooltipId: null,
+    isLoading: false,
+    loadingProgress: 0,
+    objectRefs: new Map(),
+    containerEl: null,
+    cameraTarget: initialConfig.camera.target ?? [0, 0, 0],
+
+    setSelected: (id) => set({ selectedId: id }),
+    setHovered: (id) => set({ hoveredId: id }),
+    setActiveControls: (id) => set({ activeControlsId: id }),
+    setLockedTooltipId: (id) => set({ lockedTooltipId: id }),
+    setLoadingState: (isLoading, progress) => set({ isLoading, loadingProgress: progress }),
+    setContainerEl: (el) => set({ containerEl: el }),
+    setCameraTarget: (target) => set({ cameraTarget: target }),
+
+    registerRef: (id, ref) =>
+      set((s) => {
+        const next = new Map(s.objectRefs)
+        next.set(id, ref)
+        return { objectRefs: next }
+      }),
+
+    unregisterRef: (id) =>
+      set((s) => {
+        const next = new Map(s.objectRefs)
+        next.delete(id)
+        return { objectRefs: next }
+      }),
+
+    patchConfig: (patch) =>
+      set((s) => {
+        const next = { ...s.config, ...patch }
+        return {
+          config: next,
+          objectsMap: normalizeObjects(next),
+          assetsMap: normalizeAssets(next),
+        }
+      }),
+
+    patchObject: (id, patch) =>
+      set((s) => {
+        const existing = s.objectsMap[id]
+        if (!existing) return {}
+        return {
+          objectsMap: {
+            ...s.objectsMap,
+            [id]: { ...existing, ...patch } as SceneObjectConfig,
+          },
+        }
+      }),
+
+    resetConfig: () =>
+      set(() => ({
+        config: initialConfig,
+        objectsMap: normalizeObjects(initialConfig),
+        assetsMap: normalizeAssets(initialConfig),
+        selectedId: null,
+        hoveredId: null,
+        activeControlsId: initialConfig.activeControls ?? null,
+        cameraTarget: initialConfig.camera.target ?? [0, 0, 0],
+      })),
+  }))
+}
+
+// ─── React context ─────────────────────────────────────────────────────────────
+
+const SceneStoreContext = createContext<SceneStoreApi | null>(null)
+
+export function SceneStoreProvider({
+  config,
+  children,
+}: {
+  config: SceneConfig
+  children: ReactNode
+}) {
+  const storeRef = useRef<SceneStoreApi | null>(null)
+  if (storeRef.current == null) {
+    storeRef.current = createSceneStore(config)
+  }
+  // Lazy init pattern — deliberate ref read during render (once, before first paint)
+  // eslint-disable-next-line react-hooks/refs
+  const store = storeRef.current
+  return (
+    <SceneStoreContext.Provider value={store}>
+      {children}
+    </SceneStoreContext.Provider>
+  )
+}
+
+export function useSceneStore<T>(selector: (state: SceneState) => T): T {
+  const store = useContext(SceneStoreContext)
+  if (!store) throw new Error('useSceneStore must be used inside SceneStoreProvider')
+  return useStore(store, selector)
+}

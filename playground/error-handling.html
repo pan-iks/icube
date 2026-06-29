@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — error handling</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080b12; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+
+      /* ─── Error panel ─────────────────────────────────────────── */
+      #panel {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        width: 300px;
+        background: rgba(10, 12, 24, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        backdrop-filter: blur(12px);
+        overflow: hidden;
+        z-index: 10;
+      }
+
+      #panel-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        font: 600 11px/1 system-ui, sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.4);
+      }
+
+      #panel-header .dot {
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        background: #6b7280;
+        flex-shrink: 0;
+      }
+      #panel-header .dot.has-errors { background: #ef4444; }
+
+      #error-count {
+        margin-left: auto;
+        font: 500 10px/1 'SF Mono', monospace;
+        color: rgba(255,255,255,0.25);
+      }
+
+      #error-list {
+        padding: 8px 0;
+        max-height: 320px;
+        overflow-y: auto;
+      }
+
+      .error-none {
+        padding: 10px 14px;
+        font: 12px system-ui, sans-serif;
+        color: rgba(255, 255, 255, 0.2);
+        font-style: italic;
+      }
+
+      .error-item {
+        padding: 8px 14px;
+        border-bottom: 1px solid rgba(255,255,255,0.04);
+        animation: fade-in 0.2s ease;
+      }
+      .error-item:last-child { border-bottom: none; }
+
+      @keyframes fade-in {
+        from { opacity: 0; transform: translateY(-4px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+
+      .error-id {
+        font: 600 11px/1.3 'SF Mono', 'Fira Code', monospace;
+        color: #f87171;
+        margin-bottom: 3px;
+      }
+
+      .error-src {
+        font: 11px/1.4 system-ui, sans-serif;
+        color: rgba(255, 255, 255, 0.3);
+        word-break: break-all;
+      }
+
+      /* ─── Object legend ───────────────────────────────────────── */
+      #legend {
+        position: fixed;
+        bottom: 24px;
+        left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        z-index: 10;
+      }
+
+      .legend-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 12px system-ui, sans-serif;
+        color: rgba(255, 255, 255, 0.35);
+      }
+
+      .legend-dot {
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      #hint {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        font: 12px system-ui, sans-serif;
+        color: rgba(255,255,255,0.15);
+        pointer-events: none;
+        letter-spacing: 0.03em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="panel">
+      <div id="panel-header">
+        <span class="dot" id="status-dot"></span>
+        <span>Model errors</span>
+        <span id="error-count">0 / 4</span>
+      </div>
+      <div id="error-list">
+        <div class="error-none" id="no-errors-msg">Waiting for scene to load…</div>
+      </div>
+    </div>
+
+    <div id="legend">
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#22d3ee"></span>
+        mic-a — valid GLB
+      </div>
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#ff4444; outline: 1px solid #ff4444; outline-offset:1px; border-radius:0"></span>
+        broken-glb — 404 GLB → wireframe
+      </div>
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#ff4444; outline: 1px solid #ff4444; outline-offset:1px; border-radius:0"></span>
+        broken-fbx — 404 FBX → wireframe
+      </div>
+    </div>
+
+    <div id="hint">drag to orbit · errors panel top-right</div>
+
+    <script type="module" src="./error-handling.ts"></script>
+  </body>
+</html>

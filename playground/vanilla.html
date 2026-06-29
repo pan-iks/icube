@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube vanilla embed</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #111; color: #eee; font-family: sans-serif; }
+      #scene { width: 100vw; height: 100vh; }
+      #controls {
+        position: fixed; top: 16px; left: 16px; z-index: 10;
+        display: flex; gap: 8px; flex-wrap: wrap;
+      }
+      button {
+        padding: 8px 16px; background: #222; color: #eee;
+        border: 1px solid #555; border-radius: 4px; cursor: pointer;
+      }
+      #log {
+        position: fixed; bottom: 16px; left: 16px;
+        font-size: 12px; color: #888; max-width: 400px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Single drop-in script — bundles React, Three, R3F, Drei. After build: dist/icube.iife.js -->
+    <!-- script src="../dist/icube.iife.js"></script -->
+    <script src="icube.iife.js"></script>
+
+    <div id="controls">
+      <button onclick="instance?.select('box')">Select box</button>
+      <button onclick="instance?.select(null)">Deselect</button>
+      <button onclick="instance?.playAnimation('spin')">Play spin</button>
+      <button onclick="instance?.stopAnimation('spin')">Stop spin</button>
+    </div>
+
+    <div id="scene"></div>
+    <div id="log">Loading...</div>
+
+    <script>
+      let instance
+
+      ICube.mount(document.getElementById('scene'), {
+        config: './scene.config.json',
+        onReady: () => {
+          document.getElementById('log').textContent = 'Scene ready. Click an object to select.'
+        },
+        onObjectSelect: (e) => {
+          document.getElementById('log').textContent =
+            e.objectId ? `Selected: ${e.objectId}` : 'Deselected'
+        },
+      }).then((inst) => {
+        instance = inst
+      })
+
+      // Listen for DOM events from the scene
+      document.getElementById('scene').addEventListener('icube:hover', (e) => {
+        if (e.detail.objectId) {
+          document.getElementById('log').textContent = `Hover: ${e.detail.objectId}`
+        }
+      })
+
+      document.getElementById('scene').addEventListener('mic-click', (e) => {
+  console.log(e.detail.objectId, e.detail.label)
+})
+    </script>
+  </body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — camera tour (vanilla)</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #0c0c16; height: 100vh; overflow: hidden; }
+      #app  { position: fixed; inset: 0; }
+
+      #ui {
+        position: fixed;
+        top: 20px; left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 10;
+      }
+
+      button {
+        padding: 9px 18px;
+        background: rgba(255,255,255,0.07);
+        color: #e2e8f0;
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 6px;
+        cursor: pointer;
+        font: 500 13px system-ui, sans-serif;
+        letter-spacing: 0.03em;
+        transition: background 0.15s, border-color 0.15s;
+        text-align: left;
+      }
+      button:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.25); }
+      button.overview { border-color: rgba(255,255,255,0.3); }
+
+      .dot {
+        display: inline-block;
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        margin-right: 8px;
+        vertical-align: middle;
+      }
+
+      #label {
+        position: fixed;
+        bottom: 24px; left: 50%;
+        transform: translateX(-50%);
+        color: rgba(255,255,255,0.5);
+        font: 500 14px system-ui, sans-serif;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        pointer-events: none;
+      }
+
+      #hint {
+        position: fixed;
+        bottom: 50px; left: 50%;
+        transform: translateX(-50%);
+        color: rgba(255,255,255,0.2);
+        font: 13px system-ui, sans-serif;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="ui">
+      <button id="btn-overview" data-preset="overview" class="overview">Overview</button>
+      <button id="btn-box"      data-preset="box">
+        <span class="dot" style="background:#f97316"></span>Orange Box
+      </button>
+      <button id="btn-sphere"   data-preset="sphere">
+        <span class="dot" style="background:#6366f1"></span>Indigo Sphere
+      </button>
+      <button id="btn-torus"    data-preset="torus">
+        <span class="dot" style="background:#22d3ee"></span>Cyan Torus
+      </button>
+      <button id="btn-cylinder" data-preset="cylinder">
+        <span class="dot" style="background:#4ade80"></span>Green Cylinder
+      </button>
+    </div>
+
+    <div id="label">Overview</div>
+    <div id="hint">click object or button · drag to orbit</div>
+
+    <script type="module" src="./camera-tour-vanilla.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — fog</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080b12; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+
+      /* ─── Panel ───────────────────────────────────────────────── */
+      #panel {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        width: 220px;
+        background: rgba(8, 11, 18, 0.82);
+        border: 1px solid rgba(255,255,255,0.09);
+        border-radius: 10px;
+        backdrop-filter: blur(14px);
+        padding: 14px;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .panel-title {
+        font: 600 10px/1 system-ui, sans-serif;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: rgba(255,255,255,0.3);
+      }
+
+      /* Type toggle */
+      .type-row {
+        display: flex;
+        gap: 4px;
+      }
+
+      .type-btn {
+        flex: 1;
+        padding: 6px 0;
+        background: rgba(255,255,255,0.05);
+        color: rgba(255,255,255,0.4);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 5px;
+        cursor: pointer;
+        font: 500 11px system-ui, sans-serif;
+        transition: background 0.12s, color 0.12s, border-color 0.12s;
+      }
+      .type-btn:hover { background: rgba(255,255,255,0.1); }
+      .type-btn.active {
+        background: rgba(99,102,241,0.25);
+        color: #a5b4fc;
+        border-color: rgba(99,102,241,0.45);
+      }
+
+      /* Color swatches */
+      .section-label {
+        font: 500 10px/1 system-ui, sans-serif;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(255,255,255,0.22);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .section-label span {
+        font: 500 10px/1 'SF Mono', monospace;
+        color: rgba(255,255,255,0.45);
+        text-transform: none;
+        letter-spacing: 0;
+      }
+
+      .color-row {
+        display: flex;
+        gap: 5px;
+      }
+
+      .color-swatch {
+        flex: 1;
+        height: 22px;
+        border-radius: 4px;
+        border: 2px solid transparent;
+        cursor: pointer;
+        transition: border-color 0.12s, transform 0.12s;
+      }
+      .color-swatch:hover { transform: scale(1.08); }
+      .color-swatch.active { border-color: rgba(255,255,255,0.6); }
+
+      /* Sliders */
+      .control-group { display: flex; flex-direction: column; gap: 5px; }
+
+      input[type=range] {
+        -webkit-appearance: none;
+        width: 100%;
+        height: 3px;
+        background: rgba(255,255,255,0.1);
+        border-radius: 2px;
+        outline: none;
+        cursor: pointer;
+      }
+      input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #6366f1;
+        cursor: pointer;
+        transition: background 0.12s;
+      }
+      input[type=range]:hover::-webkit-slider-thumb { background: #818cf8; }
+
+      /* Divider */
+      .divider {
+        height: 1px;
+        background: rgba(255,255,255,0.06);
+      }
+
+      /* Info */
+      #hint {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        font: 12px system-ui, sans-serif;
+        color: rgba(255,255,255,0.15);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="panel">
+      <div class="panel-title">Fog</div>
+
+      <div class="type-row">
+        <button class="type-btn active" id="btn-off">Off</button>
+        <button class="type-btn" id="btn-linear">Linear</button>
+        <button class="type-btn" id="btn-exp2">Exp²</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div>
+        <div class="section-label" style="margin-bottom:6px">Color</div>
+        <div class="color-row">
+          <button class="color-swatch active" data-color="#4a5568" style="background:#4a5568" title="Gray"></button>
+          <button class="color-swatch" data-color="#7f1d1d" style="background:#7f1d1d" title="Dark red"></button>
+          <button class="color-swatch" data-color="#14532d" style="background:#14532d" title="Dark green"></button>
+          <button class="color-swatch" data-color="#1e1b4b" style="background:#1e1b4b" title="Dark indigo"></button>
+          <button class="color-swatch" data-color="#c8cfd8" style="background:#c8cfd8" title="Light mist"></button>
+        </div>
+      </div>
+
+      <div id="linear-controls" class="control-group">
+        <div class="section-label">Near <span id="near-val">1</span></div>
+        <input type="range" id="near-slider" min="0" max="25" step="0.5" value="1">
+        <div class="section-label">Far <span id="far-val">18</span></div>
+        <input type="range" id="far-slider" min="3" max="50" step="0.5" value="18">
+      </div>
+
+      <div id="exp2-controls" class="control-group" style="display:none">
+        <div class="section-label">Density <span id="density-val">0.06</span></div>
+        <input type="range" id="density-slider" min="0.005" max="0.25" step="0.005" value="0.06">
+      </div>
+    </div>
+
+    <div id="hint">drag to orbit · adjust fog in panel</div>
+
+    <script type="module" src="./fog.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,106 @@
+{
+  "version": "1",
+  "degreesRotation": true,
+
+  "assets": [
+    {
+      "id": "mic",
+      "src": "/assets/models/mic/microphone_gxl_066_bafhcteks.glb"
+    }
+  ],
+
+  "camera": {
+    "position": [0, 1.5, 4],
+    "target": [0, 0, 0],
+    "fov": 50
+  },
+
+  "controls": [
+    {
+      "id": "none",
+      "type": "none"
+    },
+    {
+      "id": "orbit",
+      "type": "orbit",
+      "enableDamping": true,
+      "autoRotate": false
+    }
+  ],
+  "activeControls": "none",
+
+  "renderer": {
+    "antialias": true,
+    "shadows": "pcfsoft",
+    "toneMapping": "aces",
+    "toneMappingExposure": 1,
+    "pixelRatio": "device"
+  },
+
+  "environment": {
+    "hdriUrl": "/assets/hdr/monochrome_studio_02_1k.hdr",
+    "background": true,
+    "intensity": 1
+  },
+
+  "lights": [
+    {
+      "type": "ambient",
+      "intensity": 0.3
+    },
+    {
+      "type": "directional",
+      "position": [5, 10, 5],
+      "intensity": 1.5,
+      "castShadow": true,
+      "shadow": {
+        "mapSize": [2048, 2048],
+        "bias": -0.0001
+      }
+    }
+  ],
+
+  "objects": [
+    {
+      "id": "root",
+      "type": "group",
+      "children": ["mic_1"]
+    },
+    {
+      "id": "mic_1",
+      "type": "model",
+      "assetId": "mic",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "castShadow": true,
+      "receiveShadow": true,
+      "interactive": true,
+      "selectable": true,
+      "events": {
+        "click": { "type": "mic-click", "detail": { "label": "Microphone" } },
+        "hoverEnter": "mic-hover-enter",
+        "hoverLeave": "mic-hover-leave"
+      }
+    }
+  ],
+
+  "animations": [
+    {
+      "id": "spin",
+      "targetId": "root",
+      "trigger": "scroll",
+      "duration": 3,
+      "ease": "none",
+      "keyframes": [
+        { "at": 0, "rotation": [0, 0, 0] },
+        { "at": 1, "rotation": [0, 360, 0] }
+      ]
+    }
+  ],
+
+  "selection": {
+    "color": "#00aaff",
+    "emissiveIntensity": 0.6
+  }
+}

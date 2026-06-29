@@ -1,0 +1,33 @@
+export { SceneConfigurator } from './components/SceneConfigurator'
+export type { SceneConfiguratorProps, SceneConfiguratorHandle } from './components/SceneConfigurator'
+
+export type {
+  SceneConfig,
+  CameraConfig,
+  OrbitControlsConfig,
+  RendererConfig,
+  LightConfig,
+  LightType,
+  AmbientLightConfig,
+  HemisphereLightConfig,
+  DirectionalLightConfig,
+  PointLightConfig,
+  SpotLightConfig,
+  ShadowConfig,
+  EnvironmentConfig,
+  EnvironmentPreset,
+  MaterialOverride,
+  AnimationConfig,
+  AnimationTrigger,
+  AnimationKeyframe,
+  SceneObjectConfig,
+  ModelObjectConfig,
+  GroupObjectConfig,
+  ModelType,
+  SelectionConfig,
+  ObjectSelectEvent,
+  ObjectHoverEvent,
+  Vec3,
+  EulerAngles,
+  ColorValue,
+} from './types/config'

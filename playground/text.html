@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — 3D text</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080b12; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+
+      /* ─── Legend panel ─────────────────────────────────────────── */
+      #legend {
+        position: fixed;
+        bottom: 24px;
+        left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        z-index: 10;
+      }
+
+      .legend-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 11px system-ui, sans-serif;
+        color: rgba(255,255,255,0.28);
+        letter-spacing: 0.03em;
+      }
+
+      .legend-dot {
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .legend-tag {
+        font: 10px 'SF Mono', monospace;
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 3px;
+        padding: 1px 5px;
+        color: rgba(255,255,255,0.35);
+      }
+
+      #hint {
+        position: fixed;
+        bottom: 24px;
+        right: 20px;
+        font: 12px system-ui, sans-serif;
+        color: rgba(255,255,255,0.15);
+        pointer-events: none;
+        letter-spacing: 0.03em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="legend">
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#6366f1"></span>
+        <span class="legend-tag">title</span> fontSize 1.2 · outline · anchorX center
+      </div>
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#94a3b8"></span>
+        <span class="legend-tag">labels</span> object labels · selectable · color matches object
+      </div>
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#22d3ee"></span>
+        <span class="legend-tag">multiline</span> maxWidth wrap · textAlign left · lineHeight 1.5
+      </div>
+      <div class="legend-row">
+        <span class="legend-dot" style="background:#f8fafc"></span>
+        <span class="legend-tag">outlined</span> outlineWidth '10%' · large outline stroke
+      </div>
+    </div>
+
+    <div id="hint">click label to select · drag to orbit</div>
+
+    <script type="module" src="./text.ts"></script>
+  </body>
+</html>

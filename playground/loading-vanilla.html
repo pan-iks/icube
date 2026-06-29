@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — loading state (vanilla)</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080b12; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+
+      /* ─── Loading overlay ─────────────────────────────────────── */
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #080b12;
+        z-index: 100;
+        transition: opacity 0.6s ease, visibility 0.6s ease;
+      }
+      #loading.done {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      #loading-title {
+        font: 600 13px/1 system-ui, sans-serif;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: rgba(255,255,255,0.35);
+      }
+
+      #loading-bar-track {
+        width: 220px;
+        height: 2px;
+        background: rgba(255,255,255,0.08);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #loading-bar-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #6366f1, #22d3ee);
+        border-radius: 2px;
+        transition: width 0.25s ease;
+      }
+
+      #loading-pct {
+        font: 500 11px/1 'SF Mono', 'Fira Code', monospace;
+        color: rgba(255,255,255,0.2);
+        letter-spacing: 0.1em;
+      }
+
+      /* ─── Info badge ──────────────────────────────────────────── */
+      #info {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        font: 12px system-ui, sans-serif;
+        color: rgba(255,255,255,0.2);
+        pointer-events: none;
+        letter-spacing: 0.04em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="loading">
+      <div id="loading-title">Loading assets</div>
+      <div id="loading-bar-track">
+        <div id="loading-bar-fill"></div>
+      </div>
+      <div id="loading-pct">0%</div>
+    </div>
+
+    <div id="info">4 microphone models · GLB + GLTF assets · drag to orbit · vanilla embed</div>
+
+    <script type="module" src="./loading-vanilla.ts"></script>
+  </body>
+</html>

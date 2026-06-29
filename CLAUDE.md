@@ -1,0 +1,161 @@
+# CLAUDE.md — icube development guide
+
+## Project overview
+
+icube is a JSON-driven 3D scene configurator library. It renders Three.js scenes from a
+declarative `SceneConfig` object and exposes a DOM event bus for two-way integration with
+any frontend framework (React component or vanilla JS embed).
+
+## Tech stack
+
+| Layer | Package |
+|---|---|
+| Rendering | React Three Fiber v8 + Drei v9 + Three.js 0.168 |
+| State | Zustand v5 (per-instance, not global) |
+| Animation | GSAP 3.12 + ScrollTrigger |
+| Build | Vite 5, TypeScript 5, dual ESM/IIFE output |
+
+## Commands
+
+```bash
+npm run dev        # Vite dev server — open playground/*.html
+npm run build      # Both ESM and IIFE builds (scripts/build.mjs)
+npm run typecheck  # tsc --noEmit — must pass before committing
+npm run lint       # ESLint (flat config, eslint.config.js)
+```
+
+**Always run `npm run typecheck` after editing types or adding new files.**
+
+## Architecture rules
+
+### Zustand store — per-instance, never global
+
+Each `<SceneConfigurator>` creates its own store via `createStore()` wrapped in a React
+context. Never access the store outside the context:
+
+```ts
+// ✓ correct
+const value = useSceneStore((s) => s.selectedId)
+
+// ✗ wrong — leaks across instances
+import { store } from '../store/scene.store'
+```
+
+### Dual build — ESM + IIFE
+
+Two Vite configs produce two outputs:
+
+- **`vite.config.react.ts`** → `dist/icube.es.js` + `dist/icube.cjs.js`
+  React, Three, R3F, Drei are external peer deps.
+
+- **`vite.config.vanilla.ts`** → `dist/icube.iife.js`
+  Everything bundled. Three.js must also be bundled (no UMD build in 0.168).
+  `process.env.NODE_ENV` must be replaced via Vite `define` (React CJS crashes otherwise).
+
+**Never add `process.*` references — they break the IIFE build.**
+
+### DOM event bus
+
+The container `<div>` wrapping the canvas is a two-way event bus:
+
+```
+outside → container → library   icube:cmd:camera, icube:cmd:select, …
+library → container → outside   icube:ready, icube:select, icube:hover
+per-object                       user-defined types from config.objects[].events
+```
+
+All event types are declared in `HTMLElementEventMap` augmentation at the bottom of
+`src/types/config.ts`. Add new events there to get typed `addEventListener`.
+
+### Camera / controls separation
+
+`camera` config (type, position, fov) is independent of `controls` config (orbit/trackball/fly/none).
+Controls can be an array of named presets; `activeControlsId` in the store picks the active one.
+
+GSAP camera animations in `CameraController.tsx` must call `setActiveControls('none')` before
+animating to avoid OrbitControls fighting over `camera.position`. Controls are re-enabled in `onComplete`.
+
+### Stale-ref pattern for event handlers
+
+Event listeners registered in `useEffect` capture a snapshot of state. When the handler needs
+the *current* store value, use the stale-ref pattern:
+
+```ts
+const valueRef = useRef(value)
+useEffect(() => { valueRef.current = value }, [value])
+// use valueRef.current inside the handler
+```
+
+### Drei `<Html>` (tooltips)
+
+`<Html>` creates a DOM portal positioned at a projected 3D world coordinate. It **must** be
+inside the R3F Canvas tree to access the camera. The React component tree position (and thus
+Zustand context) is preserved even though the DOM node is portalled to `document.body`.
+
+Tooltip visibility uses a two-layer system:
+1. `tooltipPinned` — 150 ms debounced Three.js hover (avoids flicker in the mesh→HTML gap)
+2. `lockedTooltipId` in store — set when mouse enters the HTML element itself
+
+### Primitive objects
+
+`PrimitiveObject.tsx` is **not** lazy-loaded (unlike GLTF/FBX which are code-split). It's
+lightweight synchronous JSX. Selection color is applied directly as JSX props, not via
+`useEffect`, because the material recreates on geometry type change anyway.
+
+## Key file map
+
+```
+src/types/config.ts           All public types — extend here first
+src/types/index.ts            Barrel re-export (keep in sync with config.ts)
+src/store/scene.store.tsx     Zustand store shape + factory + context
+src/components/
+  SceneConfigurator.tsx       Root public component + imperative handle + cmd listeners
+  SceneCanvas.tsx             R3F <Canvas> + renderer config
+  SceneCamera.tsx             Camera type switching (perspective / orthographic)
+  SceneControls.tsx           Controls preset switching + OrbitControls target sync
+  CameraController.tsx        GSAP camera fly-to (inside Canvas, reads icube:internal:camera)
+  SceneLights.tsx             Maps config.lights → Three.js light primitives
+  SceneEnvironment.tsx        Drei <Environment>
+  SceneObjects.tsx            Root objects resolver
+  SceneObject.tsx             Recursive object renderer + interaction + tooltip
+  Tooltip.tsx                 Drei Html overlay with controls lock/unlock
+  objects/
+    GltfObject.tsx            Lazy-loaded GLTF/GLB via useGLTF
+    FbxObject.tsx             Lazy-loaded FBX via useFBX
+    PrimitiveObject.tsx       Inline geometry (box/sphere/cylinder/plane/torus)
+src/animation/
+  AnimationController.tsx     GSAP timelines from config.animations
+src/interaction/
+  SelectionManager.tsx        Raycasting, selected/hover state, icube:select event
+src/utils/
+  math.ts                     Vec3/Euler → THREE.* conversions
+  config.normalize.ts         Normalize config (fill defaults, build flat maps)
+src/index.ts                  React entry — re-exports SceneConfigurator + types
+src/vanilla.ts                Vanilla entry — mount/unmount/update/on
+playground/                   Dev examples (not part of library build)
+```
+
+## Adding a new feature
+
+1. Add types to `src/types/config.ts` (near related types)
+2. Export from `src/types/index.ts`
+3. If runtime state is needed, add to `SceneState` in `src/store/scene.store.tsx`
+4. Implement component/logic
+5. Wire into `SceneCanvas.tsx` or `SceneObject.tsx` as appropriate
+6. Run `npm run typecheck && npm run lint` — both must pass
+7. Add a playground example for non-trivial features
+
+## What NOT to do
+
+- **Don't import from `three/examples/jsm`** — use Drei wrappers or duck-typed interfaces
+  (fragile paths that break between Three.js minor versions)
+- **Don't use global Zustand** — every store must be per-instance
+- **Don't add `process.*` references** — breaks IIFE build
+- **Don't lazy-load PrimitiveObject** — it's synchronous and lightweight
+- **Don't use `<Html>` outside the Canvas tree** — needs camera context
+- **Don't add real Three.js types to `OrbitLike`** — keep the duck-typed interface minimal
+- **Don't skip `npm run typecheck`** — TypeScript errors in library code are not acceptable
+
+## Known missing features (future work)
+
+- Instanced mesh support for many identical primitives
