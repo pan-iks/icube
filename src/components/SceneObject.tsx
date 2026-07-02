@@ -20,9 +20,11 @@ const TextObject = lazy(() =>
 
 interface SceneObjectProps {
   id: string
+  /** IDs of the objects above this one in the tree — used to break cyclic child refs. */
+  ancestors?: string[]
 }
 
-export function SceneObject({ id }: SceneObjectProps) {
+export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
   const obj = useSceneStore((s) => s.objectsMap[id])
   const assetsMap = useSceneStore((s) => s.assetsMap)
   const selectedId = useSceneStore((s) => s.selectedId)
@@ -88,7 +90,7 @@ export function SceneObject({ id }: SceneObjectProps) {
     return () => { if (pinTimerRef.current) { clearTimeout(pinTimerRef.current); pinTimerRef.current = null } }
   }, [isHovered, obj?.tooltip])
 
-  if (!obj || obj.visible === false) return null
+  if (!obj) return null
 
   const euler = toEuler(obj.rotation, degreesRotation)
   const scale = toScale(obj.scale)
@@ -155,6 +157,9 @@ export function SceneObject({ id }: SceneObjectProps) {
   return (
     <group
       ref={groupRef}
+      // Keep the group mounted (its ref stays registered for animations) and just toggle
+      // visibility — Three.js hides descendants and skips invisible objects when raycasting.
+      visible={obj.visible !== false}
       position={[px, py, pz]}
       rotation={[euler.x, euler.y, euler.z]}
       scale={scale}
@@ -206,9 +211,13 @@ export function SceneObject({ id }: SceneObjectProps) {
 
       {showTooltip && obj.tooltip && <Tooltip config={obj.tooltip} objectId={id} />}
 
-      {obj.children?.map((childId) => (
-        <SceneObject key={childId} id={childId} />
-      ))}
+      {obj.children?.map((childId) =>
+        // Skip a child that is already an ancestor (or self) — a cyclic reference would
+        // otherwise recurse forever. normalizeObjects warns about these at config time.
+        childId === id || ancestors.includes(childId) ? null : (
+          <SceneObject key={childId} id={childId} ancestors={[...ancestors, id]} />
+        ),
+      )}
     </group>
   )
 }

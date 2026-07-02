@@ -59,8 +59,20 @@ function Orbit({ cfg, enabled }: { cfg: OrbitControlsConfig; enabled: boolean })
 }
 
 function Trackball({ cfg, enabled }: { cfg: TrackballControlsConfig; enabled: boolean }) {
+  const trackballRef = useRef<OrbitLike>(null)
+  const cameraTarget = useSceneStore((s) => s.cameraTarget)
+
+  // TrackballControls also has a .target pivot — keep it in sync with the animated
+  // cameraTarget (e.g. after a camera fly-to) so it doesn't snap back on first drag.
+  useEffect(() => {
+    if (!trackballRef.current) return
+    trackballRef.current.target.set(cameraTarget[0], cameraTarget[1], cameraTarget[2])
+    trackballRef.current.update()
+  }, [cameraTarget])
+
   return (
-    <TrackballControls
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    <TrackballControls ref={trackballRef as any}
       enabled={enabled}
       rotateSpeed={cfg.rotateSpeed ?? 1}
       zoomSpeed={cfg.zoomSpeed ?? 1.2}

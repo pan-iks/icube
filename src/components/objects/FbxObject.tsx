@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useFBX } from '@react-three/drei'
-import { Mesh, MeshStandardMaterial, Color } from 'three'
+import { Mesh, MeshStandardMaterial } from 'three'
 import type { ModelObjectConfig } from '../../types/config'
 
 interface FbxObjectProps {
@@ -56,17 +56,25 @@ export function FbxObject({
     })
   }, [cloned, config.materialOverrides])
 
-  // Apply selection highlight
+  // Apply selection highlight. Stash the material's base emissive on first select so
+  // deselect restores it — otherwise the model's own glow (or a materialOverride emissive)
+  // would be clobbered to black after the first selection.
   useEffect(() => {
     cloned.traverse((child) => {
       if (!(child instanceof Mesh)) return
       const mat = child.material as MeshStandardMaterial
       if (selected) {
-        mat.emissive = new Color(selectionColor)
+        if (mat.userData.baseEmissive === undefined) {
+          mat.userData.baseEmissive = mat.emissive.getHex()
+          mat.userData.baseEmissiveIntensity = mat.emissiveIntensity
+        }
+        mat.emissive.set(selectionColor)
         mat.emissiveIntensity = selectionIntensity
-      } else {
-        mat.emissive = new Color(0x000000)
-        mat.emissiveIntensity = 0
+      } else if (mat.userData.baseEmissive !== undefined) {
+        mat.emissive.setHex(mat.userData.baseEmissive as number)
+        mat.emissiveIntensity = mat.userData.baseEmissiveIntensity as number
+        mat.userData.baseEmissive = undefined
+        mat.userData.baseEmissiveIntensity = undefined
       }
     })
   }, [cloned, selected, selectionColor, selectionIntensity])

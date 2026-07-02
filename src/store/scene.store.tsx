@@ -104,10 +104,14 @@ function createSceneStore(initialConfig: SceneConfig) {
       set((s) => {
         const existing = s.objectsMap[id]
         if (!existing) return {}
+        const merged = { ...existing, ...patch } as SceneObjectConfig
+        // Write through to config.objects too — objectsMap is derived from it, so a later
+        // patchConfig() (which re-normalizes) would otherwise discard this runtime change.
         return {
-          objectsMap: {
-            ...s.objectsMap,
-            [id]: { ...existing, ...patch } as SceneObjectConfig,
+          objectsMap: { ...s.objectsMap, [id]: merged },
+          config: {
+            ...s.config,
+            objects: (s.config.objects ?? []).map((o) => (o.id === id ? merged : o)),
           },
         }
       }),

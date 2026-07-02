@@ -35,7 +35,40 @@ export function normalizeObjects(config: SceneConfig): Record<string, SceneObjec
       }
     }
   }
+  warnOnCycles(map)
   return map
+}
+
+/**
+ * Detects cycles in the children graph via a DFS coloring pass and warns about each one.
+ * A cycle (e.g. A → B → A) would otherwise cause infinite recursion when SceneObject
+ * renders its children; SceneObject also skips back-edges at render time as a safety net.
+ */
+function warnOnCycles(map: Record<string, SceneObjectConfig>): void {
+  // DFS coloring: 'gray' = on the current path (a back-edge to it is a cycle), 'black' = done.
+  const state: Record<string, 'gray' | 'black'> = {}
+  const stack: string[] = []
+
+  const visit = (id: string): void => {
+    state[id] = 'gray'
+    stack.push(id)
+    for (const childId of map[id]?.children ?? []) {
+      if (!map[childId]) continue
+      if (state[childId] === 'gray') {
+        const from = stack.indexOf(childId)
+        const path = [...stack.slice(from), childId].join(' → ')
+        console.warn(`[icube] Cyclic child reference detected: ${path} — skipped at render time`)
+      } else if (state[childId] !== 'black') {
+        visit(childId)
+      }
+    }
+    stack.pop()
+    state[id] = 'black'
+  }
+
+  for (const id of Object.keys(map)) {
+    if (state[id] !== 'black') visit(id)
+  }
 }
 
 /** Returns IDs of top-level objects (not referenced as children of any other object). */

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — water pump station (FBX)</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080b12; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+      #hint {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        font: 12px system-ui, sans-serif;
+        color: rgba(255, 255, 255, 0.35);
+        pointer-events: none;
+        letter-spacing: 0.03em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hint">drag to orbit · scroll to zoom · click model to select</div>
+    <script type="module" src="./water-pump-station.tsx"></script>
+  </body>
+</html>

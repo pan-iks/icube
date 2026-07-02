@@ -2,14 +2,25 @@ import { useEffect, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import type { Object3D } from 'three'
+import { Mesh, type Object3D, type Material } from 'three'
 import { useSceneStore } from '../store/scene.store'
-import type { AnimationConfig, AnimationKeyframe } from '../types/config'
+import type { AnimationConfig } from '../types/config'
 import { toScale } from '../utils/math'
 
 gsap.registerPlugin(ScrollTrigger)
 
 const DEG2RAD = Math.PI / 180
+
+/** Collects every material under an object so opacity keyframes can tween them all. */
+function collectMaterials(target: Object3D): Material[] {
+  const mats: Material[] = []
+  target.traverse((child) => {
+    if (!(child instanceof Mesh) || !child.material) return
+    if (Array.isArray(child.material)) mats.push(...child.material)
+    else mats.push(child.material)
+  })
+  return mats
+}
 
 interface AnimationControllerProps {
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -20,74 +31,58 @@ function buildTimeline(
   target: Object3D,
   degreesRotation: boolean,
 ): gsap.core.Timeline | null {
-  const tl = gsap.timeline({ paused: true, repeat: anim.repeat, yoyo: anim.yoyo })
+  const tl = gsap.timeline({
+    paused: true,
+    repeat: anim.repeat,
+    yoyo: anim.yoyo,
+    delay: anim.delay ?? 0,
+  })
 
   const sorted = [...anim.keyframes].sort((a, b) => a.at - b.at)
+  const total = anim.duration ?? 1
+  const ease = anim.ease ?? 'none'
+
+  // Opacity tweens the materials, not the transform. Collect them once and flip
+  // `transparent` on so partial opacity actually renders. NOTE: async-loaded models may
+  // not have their meshes mounted yet when this runs — opacity best-effort applies to
+  // whatever is present (primitives/text always; models only once loaded).
+  const materials = sorted.some((k) => k.opacity !== undefined) ? collectMaterials(target) : []
+  for (const mat of materials) mat.transparent = true
 
   for (let i = 0; i < sorted.length; i++) {
-    const kf = sorted[i] as AnimationKeyframe
-    const position = i === 0 ? 0 : (sorted[i - 1]?.at ?? 0)
-    const duration = ((kf.at - position) * (anim.duration ?? 1))
-
-    const vars: gsap.TweenVars = {
-      duration,
-      ease: anim.ease ?? 'none',
-      delay: i === 0 ? (anim.delay ?? 0) : 0,
-    }
+    const kf = sorted[i]!
+    const prevAt = i === 0 ? 0 : (sorted[i - 1]?.at ?? 0)
+    // Absolute start position on the timeline so that position/rotation/scale of the
+    // same keyframe animate *concurrently* (all pinned to `start`), not one after another.
+    const start = prevAt * total
+    const duration = (kf.at - prevAt) * total
 
     if (kf.position) {
-      vars['x'] = kf.position[0]
-      vars['y'] = kf.position[1]
-      vars['z'] = kf.position[2]
+      tl.to(
+        target.position,
+        { x: kf.position[0], y: kf.position[1], z: kf.position[2], duration, ease },
+        start,
+      )
     }
 
     if (kf.rotation) {
       const f = degreesRotation ? DEG2RAD : 1
-      vars['rotation.x'] = kf.rotation[0] * f
-      vars['rotation.y'] = kf.rotation[1] * f
-      vars['rotation.z'] = kf.rotation[2] * f
+      tl.to(
+        target.rotation,
+        { x: kf.rotation[0] * f, y: kf.rotation[1] * f, z: kf.rotation[2] * f, duration, ease },
+        start,
+      )
     }
 
     if (kf.scale !== undefined) {
       const s = toScale(kf.scale)
-      vars['scale.x'] = s[0]
-      vars['scale.y'] = s[1]
-      vars['scale.z'] = s[2]
+      tl.to(target.scale, { x: s[0], y: s[1], z: s[2], duration, ease }, start)
     }
 
-    // Build a tween object pointing to the right sub-properties
-    const positionTweens: gsap.TweenVars = {}
-    const rotationTweens: gsap.TweenVars = {}
-    const scaleTweens: gsap.TweenVars = {}
-
-    if (kf.position) {
-      positionTweens.x = kf.position[0]
-      positionTweens.y = kf.position[1]
-      positionTweens.z = kf.position[2]
-    }
-    if (kf.rotation) {
-      const f = degreesRotation ? DEG2RAD : 1
-      rotationTweens.x = kf.rotation[0] * f
-      rotationTweens.y = kf.rotation[1] * f
-      rotationTweens.z = kf.rotation[2] * f
-    }
-    if (kf.scale !== undefined) {
-      const s = toScale(kf.scale)
-      scaleTweens.x = s[0]
-      scaleTweens.y = s[1]
-      scaleTweens.z = s[2]
-    }
-
-    const pos = i === 0 ? 0 : undefined
-
-    if (Object.keys(positionTweens).length > 0) {
-      tl.to(target.position, { ...positionTweens, duration, ease: anim.ease ?? 'none' }, pos)
-    }
-    if (Object.keys(rotationTweens).length > 0) {
-      tl.to(target.rotation, { ...rotationTweens, duration, ease: anim.ease ?? 'none' }, pos)
-    }
-    if (Object.keys(scaleTweens).length > 0) {
-      tl.to(target.scale, { ...scaleTweens, duration, ease: anim.ease ?? 'none' }, pos)
+    if (kf.opacity !== undefined) {
+      for (const mat of materials) {
+        tl.to(mat, { opacity: kf.opacity, duration, ease }, start)
+      }
     }
   }
 
@@ -101,20 +96,30 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
   const { scene } = useThree()
 
   const timelinesRef = useRef<Map<string, gsap.core.Timeline>>(new Map())
+  // IDs already wired up — objectRefs registers one-by-one as objects mount, so this effect
+  // re-runs many times during load. Building incrementally (skip already-built) avoids
+  // tearing down and restarting every timeline (and re-firing 'load' animations) each time.
+  const builtRef = useRef<Set<string>>(new Set())
+  // Track only the ScrollTriggers this instance created, so teardown doesn't kill triggers
+  // belonging to other SceneConfigurator instances on the page.
+  const scrollTriggersRef = useRef<ScrollTrigger[]>([])
 
   useEffect(() => {
     if (!animations?.length) return
 
     const timelines = timelinesRef.current
+    const built = builtRef.current
 
     for (const anim of animations) {
+      if (built.has(anim.id)) continue
       const target = objectRefs.get(anim.targetId)
-      if (!target) continue
+      if (!target) continue // target not mounted yet — a later run will pick it up
 
       const tl = buildTimeline(anim, target, degreesRotation)
       if (!tl) continue
 
       timelines.set(anim.id, tl)
+      built.add(anim.id)
 
       switch (anim.trigger) {
         case 'load':
@@ -142,7 +147,7 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
             ? 'bottom bottom'
             : `${Math.round(endP * maxScroll)}px top`
 
-          ScrollTrigger.create({
+          const st = ScrollTrigger.create({
             trigger: document.body,
             scroller: scroller ?? undefined,
             start,
@@ -150,6 +155,7 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
             scrub: 1,
             animation: tl,
           })
+          scrollTriggersRef.current.push(st)
           break
         }
 
@@ -183,13 +189,22 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
         }
       }
     }
+  }, [animations, objectRefs, degreesRotation, containerRef, scene])
 
+  // Teardown keyed only on the config that invalidates timelines (not objectRefs) — so
+  // incremental builds above don't trigger a full rebuild, but a config change does.
+  useEffect(() => {
+    const timelines = timelinesRef.current
+    const built = builtRef.current
+    const scrollTriggers = scrollTriggersRef.current
     return () => {
       timelines.forEach((tl) => tl.kill())
       timelines.clear()
-      ScrollTrigger.getAll().forEach((st) => st.kill())
+      built.clear()
+      scrollTriggers.forEach((st) => st.kill())
+      scrollTriggersRef.current = []
     }
-  }, [animations, objectRefs, degreesRotation, containerRef, scene])
+  }, [animations, degreesRotation])
 
   // Listen for icube:internal:animate commands forwarded from SceneConfigurator
   useEffect(() => {

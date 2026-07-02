@@ -285,8 +285,14 @@ export interface AnimationConfig {
 // ─── Tooltip ───────────────────────────────────────────────────────────────────
 
 export interface TooltipConfig {
-  /** HTML string or plain text rendered inside the overlay */
+  /** Text rendered inside the overlay (plain text by default — see `allowHtml`) */
   content: string
+  /**
+   * Treat `content` as raw HTML (rendered via innerHTML). Default: false — content is
+   * escaped and rendered as plain text. Only enable for trusted config: HTML content is an
+   * XSS vector, especially when the config is fetched from a URL via the vanilla `mount()`.
+   */
+  allowHtml?: boolean
   /**
    * When to show the tooltip.
    * - 'hover'  — visible while the pointer is over the object (default)

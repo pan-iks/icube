@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 import { PerspectiveCamera as DreiPerspectiveCamera, OrthographicCamera as DreiOrthographicCamera } from '@react-three/drei'
 import { useSceneStore } from '../store/scene.store'
@@ -22,10 +21,8 @@ function OrthographicCam({ cfg }: { cfg: OrthographicCameraConfig }) {
   const [x, y, z] = cfg.position
   const zoom = cfg.zoom ?? 1
 
-  // keep aspect stable on resize
+  // Recomputed every render; `size` from useThree changes on resize, keeping aspect stable.
   const half = { w: size.width / 2 / zoom, h: size.height / 2 / zoom }
-
-  useEffect(() => {}, [size])
 
   return (
     <DreiOrthographicCamera

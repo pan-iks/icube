@@ -18,6 +18,7 @@ interface SceneCanvasProps {
 
 export function SceneCanvas({ containerRef }: SceneCanvasProps) {
   const config = useSceneStore((s) => s.config)
+  const setSelected = useSceneStore((s) => s.setSelected)
   const r = config.renderer ?? {}
 
   // R3F Canvas accepts string shorthand for shadow types
@@ -38,12 +39,14 @@ export function SceneCanvas({ containerRef }: SceneCanvasProps) {
     alpha: r.alpha,
   }
 
+  // Default to the device pixel ratio for crisp rendering on HiDPI screens.
+  // A number opts into a fixed ratio; 'device' (or omitted) tracks window.devicePixelRatio.
   const dpr =
-    r.pixelRatio === 'device'
-      ? typeof window !== 'undefined'
+    typeof r.pixelRatio === 'number'
+      ? r.pixelRatio
+      : typeof window !== 'undefined'
         ? window.devicePixelRatio
         : 1
-      : (r.pixelRatio ?? 1)
 
   return (
     <Canvas
@@ -51,6 +54,10 @@ export function SceneCanvas({ containerRef }: SceneCanvasProps) {
       gl={gl}
       dpr={dpr}
       style={{ width: '100%', height: '100%' }}
+      // Fires only when a click misses every mesh. Objects call stopPropagation in their
+      // own onPointerDown, so a hit never reaches here — this cleanly deselects on empty space
+      // without racing the native DOM click (whose target is always the canvas).
+      onPointerMissed={() => setSelected(null)}
       onCreated={({ gl, scene }) => {
         if (r.toneMapping) {
           const map: Record<string, THREE.ToneMapping> = {
@@ -78,7 +85,7 @@ export function SceneCanvas({ containerRef }: SceneCanvasProps) {
       <SceneLights />
       <SceneEnvironment />
       <SceneObjects />
-      <SelectionManager containerRef={containerRef} />
+      <SelectionManager />
       <AnimationController containerRef={containerRef} />
     </Canvas>
   )

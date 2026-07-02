@@ -44,7 +44,10 @@ export function Tooltip({ config, objectId }: TooltipProps) {
         style={config.className ? undefined : DEFAULT_STYLE}
         onMouseEnter={() => setLockedTooltipId(objectId)}
         onMouseLeave={() => setLockedTooltipId(null)}
-        dangerouslySetInnerHTML={{ __html: config.content }}
+        // Plain text by default (React escapes it); opt into raw HTML only for trusted config.
+        {...(config.allowHtml
+          ? { dangerouslySetInnerHTML: { __html: config.content } }
+          : { children: config.content })}
       />
     </Html>
   )
