@@ -37,20 +37,47 @@ const config: SceneConfig = {
     },
   ],
 
+  // Tree structure: children may be inline nested objects (a whole subtree) or bare id
+  // references — both forms are flattened into the global object map at normalize time.
+  // Inline objects without an `id` get an auto-generated one from their tree path.
   objects: [
-    // Water pump station model
     {
-      id: 'pump-station',
-      type: 'model',
-      assetId: 'water-pump-station',
+      id: 'station',
+      type: 'group',
       position: [0, 0, 0],
-      rotation: [0, 0, 0],
-      scale: 1,
-      castShadow: true,
-      receiveShadow: true,
-      interactive: true,
-      selectable: true,
-      tooltip: { content: 'Water Pump Station · FBX', position: [0, 2.5, 0] },
+      children: [
+        // Nested model — defined right here instead of as a separate top-level object
+        {
+          id: 'pump-station',
+          type: 'model',
+          assetId: 'water-pump-station',
+          castShadow: true,
+          receiveShadow: true,
+          interactive: true,
+          selectable: true,
+          tooltip: { content: 'Water Pump Station · FBX', position: [0, 2.5, 0] },
+        },
+        // Inline sensor marker — has an id, so it can be targeted by events/animations
+        {
+          id: 'sensor-a',
+          type: 'primitive',
+          geometry: 'sphere',
+          geometryArgs: [0.15, 16, 16],
+          position: [1.4, 0.6, 1.1],
+          material: { color: '#22d3ee', emissive: '#22d3ee', emissiveIntensity: 0.6 },
+          interactive: true,
+          selectable: true,
+          tooltip: { content: 'Pressure sensor A', position: [0, 0.4, 0] },
+        },
+        // Anonymous inline marker — gets auto-id "station/2" (index in children)
+        {
+          type: 'primitive',
+          geometry: 'box',
+          geometryArgs: [0.2, 0.2, 0.2],
+          position: [-1.2, 0.5, -0.9],
+          material: { color: '#f59e0b' },
+        },
+      ],
     },
   ],
 

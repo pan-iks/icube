@@ -328,7 +328,13 @@ export interface ObjectEventBinding {
 export type ObjectEventValue = string | ObjectEventBinding
 
 interface BaseObjectConfig {
-  id: string
+  /**
+   * Unique object id. Optional when the object is authored inline inside a parent's
+   * `children` array — an id is auto-generated from the tree path (e.g. `parent/0`).
+   * Required in practice for any object you target by id (animations, events, cmd:* calls).
+   * After normalization every object in the flat `objectsMap` has a string id.
+   */
+  id?: string
   name?: string
   position?: Vec3
   rotation?: EulerAngles
@@ -337,8 +343,15 @@ interface BaseObjectConfig {
   visible?: boolean
   castShadow?: boolean
   receiveShadow?: boolean
-  /** IDs of child objects */
-  children?: string[]
+  /**
+   * Child objects. Two interchangeable (and mixable) forms:
+   * - **id reference** (`string`) — points at another object defined elsewhere in `objects[]`
+   * - **inline object** (`SceneObjectConfig`) — a nested subtree defined right here
+   *
+   * Normalization flattens inline children into the global object map and replaces them
+   * with their (possibly auto-generated) ids, so the render layer always sees `string[]`.
+   */
+  children?: (string | SceneObjectConfig)[]
   /** Whether pointer events are active on this object */
   interactive?: boolean
   /** Whether clicking this object sets it as selected */
@@ -447,11 +460,38 @@ export interface SceneConfig {
   renderer?: RendererConfig
   lights?: LightConfig[]
   environment?: EnvironmentConfig
-  /** Flat list of scene object instances; use children[] for hierarchy */
+  /**
+   * Scene objects. Author them flat with `children` id references, or as a nested tree with
+   * inline `children` objects (or a mix). Normalized into a flat, globally-id-keyed map.
+   */
   objects?: SceneObjectConfig[]
   animations?: AnimationConfig[]
   selection?: SelectionConfig
   fog?: FogConfig
+}
+
+// ─── Config validation ────────────────────────────────────────────────────────
+
+/** A `children` entry that points at an id no object defines. */
+export interface DanglingChildRef {
+  parentId: string
+  childId: string
+}
+
+/**
+ * Structured result of validating a SceneConfig's object graph. Intended for tooling
+ * (e.g. an editor) that wants to surface problems in UI rather than reading console warnings.
+ * `normalizeObjects` emits the same issues as `console.warn` at runtime.
+ */
+export interface ConfigValidation {
+  /** True when there are no duplicate ids, dangling refs, or cycles. */
+  valid: boolean
+  /** Object ids that are defined more than once (last definition wins at runtime). */
+  duplicateIds: string[]
+  /** `children` references pointing at ids that no object defines. */
+  danglingRefs: DanglingChildRef[]
+  /** Detected cycles, each as an ordered id path ending where it re-enters (e.g. ['a','b','a']). */
+  cycles: string[][]
 }
 
 // ─── Events ────────────────────────────────────────────────────────────────────

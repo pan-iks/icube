@@ -102,6 +102,39 @@ Tooltip visibility uses a two-layer system:
 lightweight synchronous JSX. Selection color is applied directly as JSX props, not via
 `useEffect`, because the material recreates on geometry type change anyway.
 
+### Object tree — nested authoring, flat runtime
+
+`config.objects` is authored as a tree but consumed flat. `children` accepts **either** bare
+id references (`string`) **or** inline nested objects (`SceneObjectConfig`) — mix freely:
+
+```ts
+objects: [
+  { id: 'station', type: 'group', children: [
+    { id: 'pump', type: 'model', assetId: 'x' },  // inline subtree
+    { type: 'primitive', geometry: 'box' },        // anonymous → auto-id "station/1"
+    'other-object',                                 // bare id reference
+  ]},
+]
+```
+
+`normalizeObjects` (in `config.normalize.ts`) **flattens** this: inline objects are hoisted
+into the global `objectsMap` and their `children` rewritten to `string[]`. Anonymous inline
+nodes get a deterministic id from their tree path (`<parentId>/<index>`). **The render layer,
+animations, events, and cmd:\* API always see the flat map keyed by a global id namespace** —
+they never touch nested configs. So:
+
+- Keep ids globally unique. Duplicate ids are last-write-wins; `validateConfig` reports them.
+- Reuse = `assets` (define once, instantiate as objects with distinct ids), **not** the same
+  object id under two parents (that renders twice and collides on `registerRef`).
+- Anonymous nodes can't be targeted by `icube:cmd:update-object` (their auto-id is
+  position-derived, not stable) — give a node an explicit `id` if you patch/animate it.
+
+`validateConfig(config)` (exported from both entries) returns a structured
+`{ valid, duplicateIds, danglingRefs, cycles }` for tooling/editor UI; `normalizeObjects`
+emits the same issues as `console.warn` at runtime. When editing `patchObject` in the store,
+apply the **raw patch** recursively via `patchObjectInTree` (not a normalized object) so inline
+child definitions survive the write-through to `config.objects`.
+
 ## Key file map
 
 ```

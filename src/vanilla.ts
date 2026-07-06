@@ -8,9 +8,21 @@ import type {
   ObjectHoverEvent,
   ModelErrorDetail,
   FogConfig,
+  ConfigValidation,
+  DanglingChildRef,
 } from './types/config'
 
-export type { SceneConfig, SceneObjectConfig, ObjectSelectEvent, ObjectHoverEvent, ModelErrorDetail, FogConfig }
+export { validateConfig } from './utils/config.normalize'
+export type {
+  SceneConfig,
+  SceneObjectConfig,
+  ObjectSelectEvent,
+  ObjectHoverEvent,
+  ModelErrorDetail,
+  FogConfig,
+  ConfigValidation,
+  DanglingChildRef,
+}
 
 // ─── Public API ────────────────────────────────────────────────────────────────
 
