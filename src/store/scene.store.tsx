@@ -53,6 +53,27 @@ export interface SceneState {
 
 export type SceneStoreApi = ReturnType<typeof createSceneStore>
 
+/**
+ * Applies `patch` to the object with the given id anywhere in the (possibly nested) config
+ * tree, returning a new node. Merges only the patch — inline children are preserved (unlike
+ * writing back a normalized object, which would flatten `children` to bare id strings and
+ * drop the nested definitions).
+ */
+function patchObjectInTree(
+  obj: SceneObjectConfig,
+  id: string,
+  patch: Partial<SceneObjectConfig>,
+): SceneObjectConfig {
+  const self = obj.id === id ? ({ ...obj, ...patch } as SceneObjectConfig) : obj
+  if (!self.children) return self
+  return {
+    ...self,
+    children: self.children.map((child) =>
+      typeof child === 'string' ? child : patchObjectInTree(child, id, patch),
+    ),
+  } as SceneObjectConfig
+}
+
 function createSceneStore(initialConfig: SceneConfig) {
   return createStore<SceneState>((set) => ({
     config: initialConfig,
@@ -107,11 +128,13 @@ function createSceneStore(initialConfig: SceneConfig) {
         const merged = { ...existing, ...patch } as SceneObjectConfig
         // Write through to config.objects too — objectsMap is derived from it, so a later
         // patchConfig() (which re-normalizes) would otherwise discard this runtime change.
+        // Walk the tree so nested objects are reached, and apply the raw patch (not the
+        // normalized `merged`) so inline child definitions survive.
         return {
           objectsMap: { ...s.objectsMap, [id]: merged },
           config: {
             ...s.config,
-            objects: (s.config.objects ?? []).map((o) => (o.id === id ? merged : o)),
+            objects: (s.config.objects ?? []).map((o) => patchObjectInTree(o, id, patch)),
           },
         }
       }),

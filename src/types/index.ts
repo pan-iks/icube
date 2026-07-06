@@ -37,6 +37,8 @@ export type {
   SceneConfig,
   ObjectSelectEvent,
   ObjectHoverEvent,
+  ConfigValidation,
+  DanglingChildRef,
   CmdSelectDetail,
   CmdAnimateDetail,
   CmdCameraDetail,

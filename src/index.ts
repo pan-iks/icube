@@ -1,6 +1,8 @@
 export { SceneConfigurator } from './components/SceneConfigurator'
 export type { SceneConfiguratorProps, SceneConfiguratorHandle } from './components/SceneConfigurator'
 
+export { validateConfig } from './utils/config.normalize'
+
 export type {
   SceneConfig,
   CameraConfig,
@@ -48,6 +50,8 @@ export type {
   Exp2FogConfig,
   ObjectSelectEvent,
   ObjectHoverEvent,
+  ConfigValidation,
+  DanglingChildRef,
   ModelErrorDetail,
   LoadingEventDetail,
   CmdSelectDetail,

@@ -211,13 +211,15 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
 
       {showTooltip && obj.tooltip && <Tooltip config={obj.tooltip} objectId={id} />}
 
-      {obj.children?.map((childId) =>
+      {obj.children?.map((child) => {
+        // After normalization children are always id strings; the guard keeps this typed
+        // and defensive if a raw (un-normalized) config ever reaches render.
+        const childId = typeof child === 'string' ? child : child.id
         // Skip a child that is already an ancestor (or self) — a cyclic reference would
         // otherwise recurse forever. normalizeObjects warns about these at config time.
-        childId === id || ancestors.includes(childId) ? null : (
-          <SceneObject key={childId} id={childId} ancestors={[...ancestors, id]} />
-        ),
-      )}
+        if (!childId || childId === id || ancestors.includes(childId)) return null
+        return <SceneObject key={childId} id={childId} ancestors={[...ancestors, id]} />
+      })}
     </group>
   )
 }
