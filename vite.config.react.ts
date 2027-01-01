@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src'],
       exclude: ['src/vanilla.iife.ts', 'playground'],
       tsconfigPath: './tsconfig.build.json',
-      outDir: 'dist/types',
+      outDirs: 'dist/types',
     }),
   ],
   build: {

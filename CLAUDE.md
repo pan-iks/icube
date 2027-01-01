@@ -13,7 +13,7 @@ any frontend framework (React component or vanilla JS embed).
 | Rendering | React Three Fiber v8 + Drei v9 + Three.js 0.168 |
 | State | Zustand v5 (per-instance, not global) |
 | Animation | GSAP 3.12 + ScrollTrigger |
-| Build | Vite 5, TypeScript 5, dual ESM/IIFE output |
+| Build | Vite 7, TypeScript 5, dual ESM/IIFE output |
 
 ## Commands
 
