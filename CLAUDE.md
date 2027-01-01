@@ -45,7 +45,7 @@ import { store } from '../store/scene.store'
 
 Two Vite configs produce two outputs:
 
-- **`vite.config.react.ts`** → `dist/icube.es.js` + `dist/icube.cjs.js`
+- **`vite.config.react.ts`** → `dist/icube.es.js` + `dist/icube.cjs`
   React, Three, R3F, Drei are external peer deps.
 
 - **`vite.config.vanilla.ts`** (`--mode es | iife | iife-<module>`) → `dist/icube.iife.js`, `dist/icube.vanilla.es.js`
