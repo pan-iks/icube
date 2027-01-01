@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — animation events</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #0c0c16; height: 100vh; overflow: hidden; }
+      #app { position: fixed; inset: 0; }
+
+      #panel {
+        position: fixed;
+        top: 20px; right: 20px;
+        width: 240px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        z-index: 10;
+      }
+
+      #panel-title {
+        font: 600 12px system-ui, sans-serif;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(255,255,255,0.4);
+      }
+
+      #log {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        background: rgba(255,255,255,0.05);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 8px;
+        padding: 10px;
+        max-height: 320px;
+        overflow: hidden;
+      }
+
+      .log-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        font: 500 12px 'SF Mono', 'Fira Code', monospace;
+        color: rgba(255,255,255,0.55);
+        animation: fade-in 0.2s ease;
+      }
+      @keyframes fade-in {
+        from { opacity: 0; transform: translateY(-4px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+
+      .log-id { color: rgba(255,255,255,0.8); }
+      .log-state { font-weight: 600; }
+
+      #hint {
+        position: fixed;
+        bottom: 24px; left: 50%;
+        transform: translateX(-50%);
+        color: rgba(255,255,255,0.3);
+        font: 13px system-ui, sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="panel">
+      <div id="panel-title">icube:animation log</div>
+      <div id="log"></div>
+    </div>
+
+    <div id="hint">click the orange box · hover the indigo sphere · the cyan torus loops on its own</div>
+
+    <script type="module" src="./animation-events.tsx"></script>
+  </body>
+</html>

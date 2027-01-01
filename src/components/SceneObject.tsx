@@ -1,9 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { Group } from 'three'
 import { useSceneStore } from '../store/scene.store'
-import type { ModelObjectConfig, PrimitiveObjectConfig, TextObjectConfig, ObjectEventValue, SceneObjectConfig } from '../types/config'
+import type {
+  ModelObjectConfig,
+  PrimitiveObjectConfig,
+  TextObjectConfig,
+  CameraObjectConfig,
+  SpriteObjectConfig,
+  GroupObjectConfig,
+  InteractionTrigger,
+} from '../types/config'
 import { ModelErrorBoundary } from './objects/ModelErrorBoundary'
 import { PrimitiveObject } from './objects/PrimitiveObject'
+import { CameraObject } from './objects/CameraObject'
+import { GroupObject } from './objects/GroupObject'
 import { Tooltip } from './Tooltip'
 import { toEuler, toScale } from '../utils/math'
 
@@ -17,6 +27,9 @@ const FbxObject = lazy(() =>
 const TextObject = lazy(() =>
   import('./objects/TextObject').then((m) => ({ default: m.TextObject })),
 )
+const SpriteObject = lazy(() =>
+  import('./objects/SpriteObject').then((m) => ({ default: m.SpriteObject })),
+)
 
 interface SceneObjectProps {
   id: string
@@ -24,26 +37,33 @@ interface SceneObjectProps {
   ancestors?: string[]
 }
 
-export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
+function SceneObjectBase({ id, ancestors = [] }: SceneObjectProps) {
   const obj = useSceneStore((s) => s.objectsMap[id])
   const assetsMap = useSceneStore((s) => s.assetsMap)
   const selectedId = useSceneStore((s) => s.selectedId)
-  const hoveredId = useSceneStore((s) => s.hoveredId)
+  // A boolean, so a hover change re-renders only the two objects it concerns
+  const isHovered = useSceneStore((s) => s.hoveredId === id)
   const lockedTooltipId = useSceneStore((s) => s.lockedTooltipId)
   const setSelected = useSceneStore((s) => s.setSelected)
   const setHovered = useSceneStore((s) => s.setHovered)
+  const setActiveCamera = useSceneStore((s) => s.setActiveCamera)
+  const patchObject = useSceneStore((s) => s.patchObject)
   const registerRef = useSceneStore((s) => s.registerRef)
   const unregisterRef = useSceneStore((s) => s.unregisterRef)
   const degreesRotation = useSceneStore((s) => s.config.degreesRotation ?? true)
   const selectionConfig = useSceneStore((s) => s.config.selection)
+  const activeCameraId = useSceneStore((s) => s.activeCameraId)
   const containerEl = useSceneStore((s) => s.containerEl)
 
   const groupRef = useRef<Group>(null)
   const [pointerType, setPointerType] = useState<string>('mouse')
+  // Camera active just before a hoverEnter `setCamera` action fired — restored on hover-out
+  // unless hoverLeave explicitly sets its own camera.
+  const preHoverCameraRef = useRef<string | null>(null)
 
   const handleModelError = useCallback(
     (objectId: string, src: string, error: Error) => {
-      console.warn(`[icube] Failed to load model "${objectId}" from "${src}":`, error)
+      console.warn(`[icube] Failed to load asset for "${objectId}" from "${src}":`, error)
       containerEl?.dispatchEvent(
         new CustomEvent('icube:error', {
           bubbles: true,
@@ -54,16 +74,37 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
     [containerEl],
   )
 
-  const fireObjectEvent = (binding: ObjectEventValue | undefined, objectConfig: SceneObjectConfig) => {
-    if (!binding || !containerEl) return
-    const { type, detail: extra = {} } =
-      typeof binding === 'string' ? { type: binding, detail: {} } : binding
-    containerEl.dispatchEvent(
-      new CustomEvent(type, {
-        bubbles: true,
-        detail: { objectId: objectConfig.id, objectConfig, ...extra },
-      }),
-    )
+  // Runs every action bound to `trigger` on this object's `interactions`, in order.
+  const runInteractions = (trigger: InteractionTrigger) => {
+    if (!obj) return
+    const actions = obj.interactions?.[trigger]
+    if (!actions?.length) return
+    for (const action of actions) {
+      switch (action.type) {
+        case 'fireEvent':
+          containerEl?.dispatchEvent(
+            new CustomEvent(action.eventType, {
+              bubbles: true,
+              detail: { objectId: id, objectConfig: obj, ...(action.detail ?? {}) },
+            }),
+          )
+          break
+        case 'setCamera':
+          if (trigger === 'hoverEnter') preHoverCameraRef.current = activeCameraId
+          setActiveCamera(action.cameraId)
+          break
+        case 'playAnimation':
+          containerEl?.dispatchEvent(
+            new CustomEvent('icube:internal:animate', {
+              detail: { id: action.animationId, action: action.mode ?? 'play' },
+            }),
+          )
+          break
+        case 'patchObject':
+          patchObject(action.targetId ?? id, action.patch)
+          break
+      }
+    }
   }
 
   useEffect(() => {
@@ -77,7 +118,6 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
   // cursor has time to reach the tooltip HTML element without the gap causing a flicker.
   const [tooltipPinned, setTooltipPinned] = useState(false)
   const pinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isHovered = hoveredId === id
   useEffect(() => {
     if (!obj?.tooltip) return
     if (isHovered) {
@@ -95,6 +135,13 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
   const euler = toEuler(obj.rotation, degreesRotation)
   const scale = toScale(obj.scale)
   const [px, py, pz] = obj.position ?? [0, 0, 0]
+  // Shift the content by -pivot so the chosen point ends up at the transform origin —
+  // see BaseObjectConfig.pivot. Children/tooltip/interactions stay outside this group,
+  // unaffected, same as before. Always an explicit tuple (never undefined) — R3F treats
+  // an undefined `position` as "leave whatever was there before", not "reset to zero",
+  // so toggling pivot back to [0,0,0] would otherwise leave the old shift stuck in place.
+  const [pvx, pvy, pvz] = obj.pivot ?? [0, 0, 0]
+  const pivotOffset: [number, number, number] = [-pvx, -pvy, -pvz]
   const isSelected = selectedId === id
   const selectionColor = selectionConfig?.color ?? '#00aaff'
   const selectionIntensity = selectionConfig?.emissiveIntensity ?? 0.5
@@ -113,14 +160,20 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
     }
   })()
 
+  const hasInteractions = !!(
+    obj.interactions?.click?.length ||
+    obj.interactions?.hoverEnter?.length ||
+    obj.interactions?.hoverLeave?.length
+  )
+
   const interactionHandlers =
-    obj.interactive || obj.selectable
+    obj.interactive || obj.selectable || hasInteractions
       ? {
           onPointerDown: (e: React.PointerEvent) => {
             e.stopPropagation()
             setPointerType(e.pointerType)
             if (obj.selectable) setSelected(isSelected ? null : id)
-            fireObjectEvent(obj.events?.click, obj)
+            runInteractions('click')
           },
           onPointerOver: (e: React.PointerEvent) => {
             e.stopPropagation()
@@ -129,14 +182,18 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
               setHovered(id)
               document.body.style.cursor = 'pointer'
             }
-            fireObjectEvent(obj.events?.hoverEnter, obj)
+            runInteractions('hoverEnter')
           },
           onPointerOut: () => {
             if (pointerType !== 'touch') {
               setHovered(null)
               document.body.style.cursor = 'auto'
             }
-            fireObjectEvent(obj.events?.hoverLeave, obj)
+            // Auto-revert camera unless hoverLeave explicitly sets its own — see runInteractions.
+            const leaveSetsCamera = obj.interactions?.hoverLeave?.some((a) => a.type === 'setCamera')
+            const enterSetCamera = obj.interactions?.hoverEnter?.some((a) => a.type === 'setCamera')
+            if (enterSetCamera && !leaveSetsCamera) setActiveCamera(preHoverCameraRef.current)
+            runInteractions('hoverLeave')
           },
         }
       : {}
@@ -165,12 +222,18 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
       scale={scale}
       {...(interactionHandlers as object)}
     >
+      {/* Named so SceneConfiguratorHandle.getObjectBounds() can find it and measure the
+          content's natural bounds, with its own pivot shift (and any ancestor transform)
+          backed out via matrixWorld — see that method for the full explanation. */}
+      <group name="icube-pivot-content" position={pivotOffset}>
       {obj.type === 'primitive' && (
         <PrimitiveObject
+          objectId={id}
           objectConfig={obj as PrimitiveObjectConfig}
           selected={isSelected}
           selectionColor={selectionColor}
           selectionIntensity={selectionIntensity}
+          onTextureError={handleModelError}
         />
       )}
 
@@ -199,6 +262,23 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
         </ModelErrorBoundary>
       )}
 
+      {obj.type === 'camera' && (
+        <CameraObject
+          objectConfig={obj as CameraObjectConfig}
+          active={activeCameraId === id}
+          selected={isSelected}
+          selectionColor={selectionColor}
+        />
+      )}
+
+      {obj.type === 'group' && (
+        <GroupObject
+          objectConfig={obj as GroupObjectConfig}
+          selected={isSelected}
+          selectionColor={selectionColor}
+        />
+      )}
+
       {obj.type === 'text' && (
         <Suspense fallback={null}>
           <TextObject
@@ -208,6 +288,20 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
           />
         </Suspense>
       )}
+
+      {obj.type === 'sprite' && (
+        <ModelErrorBoundary objectId={id} src={(obj as SpriteObjectConfig).src} onCatch={handleModelError}>
+          <Suspense fallback={null}>
+            <SpriteObject
+              src={(obj as SpriteObjectConfig).src}
+              objectConfig={obj as SpriteObjectConfig}
+              selected={isSelected}
+              selectionColor={selectionColor}
+            />
+          </Suspense>
+        </ModelErrorBoundary>
+      )}
+      </group>
 
       {showTooltip && obj.tooltip && <Tooltip config={obj.tooltip} objectId={id} />}
 
@@ -223,3 +317,7 @@ export function SceneObject({ id, ancestors = [] }: SceneObjectProps) {
     </group>
   )
 }
+
+// Patching one object replaces objectsMap and re-renders SceneObjects; memo stops that from
+// re-rendering every object in the scene. Each one reads its own state from the store.
+export const SceneObject = memo(SceneObjectBase)

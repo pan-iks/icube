@@ -54,7 +54,7 @@ const config: SceneConfig = {
       interactive: true,
       selectable: true,
       material: { color: '#f97316', metalness: 0.4, roughness: 0.3 },
-      events: { click: 'focus-box' },
+      interactions: { click: [{ type: 'fireEvent', eventType: 'focus-box' }] },
       tooltip: {
         content: '<strong>Orange Box</strong><br><span style="opacity:.6;font-size:11px">click to focus · drag to orbit</span>',
         trigger: 'hover',
@@ -72,7 +72,7 @@ const config: SceneConfig = {
       interactive: true,
       selectable: true,
       material: { color: '#6366f1', metalness: 0.6, roughness: 0.2 },
-      events: { click: 'focus-sphere' },
+      interactions: { click: [{ type: 'fireEvent', eventType: 'focus-sphere' }] },
       tooltip: {
         content: '<strong>Indigo Sphere</strong><br><span style="opacity:.6;font-size:11px">click to focus · drag to orbit</span>',
         trigger: 'hover',
@@ -91,7 +91,7 @@ const config: SceneConfig = {
       interactive: true,
       selectable: true,
       material: { color: '#22d3ee', metalness: 0.5, roughness: 0.25 },
-      events: { click: 'focus-torus' },
+      interactions: { click: [{ type: 'fireEvent', eventType: 'focus-torus' }] },
       tooltip: {
         content: '<strong>Cyan Torus</strong><br><span style="opacity:.6;font-size:11px">click to focus · drag to orbit</span>',
         trigger: 'hover',
@@ -109,7 +109,7 @@ const config: SceneConfig = {
       interactive: true,
       selectable: true,
       material: { color: '#4ade80', metalness: 0.3, roughness: 0.4 },
-      events: { click: 'focus-cylinder' },
+      interactions: { click: [{ type: 'fireEvent', eventType: 'focus-cylinder' }] },
       tooltip: {
         content: '<strong>Green Cylinder</strong><br><span style="opacity:.6;font-size:11px">click to focus · drag to orbit</span>',
         trigger: 'hover',

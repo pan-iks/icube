@@ -35,6 +35,18 @@ export function GltfObject({
     return clone
   }, [scene])
 
+  // Shadow flags must be set per-mesh: Three.js's shadow map reads each object's own
+  // castShadow/receiveShadow when building the shadow pass — it does not inherit from an
+  // ancestor, so setting it only on the wrapping `<primitive>` (the cloned scene root) has
+  // no effect on the meshes inside.
+  useEffect(() => {
+    cloned.traverse((child) => {
+      if (!(child instanceof Mesh)) return
+      child.castShadow = config.castShadow ?? false
+      child.receiveShadow = config.receiveShadow ?? false
+    })
+  }, [cloned, config.castShadow, config.receiveShadow])
+
   // Apply material overrides
   useEffect(() => {
     const overrides = config.materialOverrides
@@ -82,13 +94,7 @@ export function GltfObject({
     })
   }, [cloned, selected, selectionColor, selectionIntensity])
 
-  return (
-    <primitive
-      object={cloned}
-      castShadow={config.castShadow ?? false}
-      receiveShadow={config.receiveShadow ?? false}
-    />
-  )
+  return <primitive object={cloned} />
 }
 
 // Preload hint — call this when you know what models will be needed

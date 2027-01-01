@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useThree } from '@react-three/fiber'
 import { Vector3 } from 'three'
 import { OrbitControls, TrackballControls, FlyControls } from '@react-three/drei'
 import { useSceneStore } from '../store/scene.store'
@@ -29,13 +30,16 @@ function toList(controls: ControlsConfig | ControlsConfig[] | undefined): Contro
 function Orbit({ cfg, enabled }: { cfg: OrbitControlsConfig; enabled: boolean }) {
   const orbitRef = useRef<OrbitLike>(null)
   const cameraTarget = useSceneStore((s) => s.cameraTarget)
+  // Drei creates new controls, aimed at the origin, whenever the default camera changes –
+  // that includes the start, when config.camera replaces the one from the Canvas
+  const camera = useThree((s) => s.camera)
 
   // Sync animated cameraTarget → OrbitControls.target imperatively (no prop re-render)
   useEffect(() => {
     if (!orbitRef.current) return
     orbitRef.current.target.set(cameraTarget[0], cameraTarget[1], cameraTarget[2])
     orbitRef.current.update()
-  }, [cameraTarget])
+  }, [cameraTarget, camera])
 
   if (cfg.enabled === false) return null
 
@@ -61,6 +65,9 @@ function Orbit({ cfg, enabled }: { cfg: OrbitControlsConfig; enabled: boolean })
 function Trackball({ cfg, enabled }: { cfg: TrackballControlsConfig; enabled: boolean }) {
   const trackballRef = useRef<OrbitLike>(null)
   const cameraTarget = useSceneStore((s) => s.cameraTarget)
+  // Drei creates new controls, aimed at the origin, whenever the default camera changes –
+  // that includes the start, when config.camera replaces the one from the Canvas
+  const camera = useThree((s) => s.camera)
 
   // TrackballControls also has a .target pivot — keep it in sync with the animated
   // cameraTarget (e.g. after a camera fly-to) so it doesn't snap back on first drag.
@@ -68,7 +75,7 @@ function Trackball({ cfg, enabled }: { cfg: TrackballControlsConfig; enabled: bo
     if (!trackballRef.current) return
     trackballRef.current.target.set(cameraTarget[0], cameraTarget[1], cameraTarget[2])
     trackballRef.current.update()
-  }, [cameraTarget])
+  }, [cameraTarget, camera])
 
   return (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,6 +108,14 @@ export function SceneControls() {
   const controls = useSceneStore((s) => s.config.controls)
   const activeControlsId = useSceneStore((s) => s.activeControlsId)
   const lockedTooltipId = useSceneStore((s) => s.lockedTooltipId)
+  const cameraObjectActive = useSceneStore(
+    (s) => s.activeCameraId !== null && s.objectsMap[s.activeCameraId]?.type === 'camera',
+  )
+
+  // Camera OBJECTS are authored viewpoints (parented/animated/config-positioned) — user
+  // controls would fight their transform (OrbitControls writes camera.position directly,
+  // in LOCAL space). Controls re-enable when switching back to the standalone camera.
+  if (cameraObjectActive) return null
 
   const list = toList(controls)
   const defaultId = resolveId(list[0] ?? { type: 'orbit' })

@@ -1,4 +1,5 @@
 import { Canvas } from '@react-three/fiber'
+import { Grid } from '@react-three/drei'
 import * as THREE from 'three'
 import { useSceneStore } from '../store/scene.store'
 import { SceneCamera } from './SceneCamera'
@@ -9,17 +10,26 @@ import { SceneFog } from './SceneFog'
 import { SceneLights } from './SceneLights'
 import { SceneEnvironment } from './SceneEnvironment'
 import { SceneObjects } from './SceneObjects'
+import { SceneModules } from './SceneModules'
+import { ScenePostprocessing } from './ScenePostprocessing'
 import { SelectionManager } from '../interaction/SelectionManager'
 import { AnimationController } from '../animation/AnimationController'
+import type { IcubeModule } from '../modules/types'
 
 interface SceneCanvasProps {
   containerRef: React.RefObject<HTMLDivElement | null>
+  /**
+   * Floor grid overlay — a rendering/authoring aid, not scene content: it's a prop of
+   * this component, never part of SceneConfig, so it's never exported/serialized.
+   */
+  grid?: boolean
+  modules?: IcubeModule[]
 }
 
-export function SceneCanvas({ containerRef }: SceneCanvasProps) {
-  const config = useSceneStore((s) => s.config)
+export function SceneCanvas({ containerRef, grid, modules }: SceneCanvasProps) {
+  const rendererConfig = useSceneStore((s) => s.config.renderer)
   const setSelected = useSceneStore((s) => s.setSelected)
-  const r = config.renderer ?? {}
+  const r = rendererConfig ?? {}
 
   // R3F Canvas accepts string shorthand for shadow types
   const shadows: boolean | 'basic' | 'percentage' | 'soft' | 'variance' = (() => {
@@ -77,6 +87,19 @@ export function SceneCanvas({ containerRef }: SceneCanvasProps) {
         }
       }}
     >
+      {grid && (
+        <Grid
+          infiniteGrid
+          cellSize={1}
+          cellThickness={0.5}
+          cellColor="#8899aa"
+          sectionSize={10}
+          sectionThickness={1}
+          sectionColor="#5577aa"
+          fadeDistance={40}
+          fadeStrength={1}
+        />
+      )}
       <LoadingTracker />
       <SceneCamera />
       <SceneControls />
@@ -87,6 +110,8 @@ export function SceneCanvas({ containerRef }: SceneCanvasProps) {
       <SceneObjects />
       <SelectionManager />
       <AnimationController containerRef={containerRef} />
+      <SceneModules modules={modules} />
+      <ScenePostprocessing />
     </Canvas>
   )
 }

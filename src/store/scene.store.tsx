@@ -1,7 +1,7 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { createStore, useStore } from 'zustand'
 import type { Object3D } from 'three'
-import type { SceneConfig, SceneObjectConfig, ModelAsset, Vec3 } from '../types/config'
+import type { SceneConfig, SceneObjectConfig, ModelAsset, ModuleConfigs, Vec3 } from '../types/config'
 import { normalizeObjects, normalizeAssets } from '../utils/config.normalize'
 
 // ─── Store shape ───────────────────────────────────────────────────────────────
@@ -16,6 +16,8 @@ export interface SceneState {
   hoveredId: string | null
   /** Currently active controls preset ID (runtime state, independent of config) */
   activeControlsId: string | null
+  /** Id of the active camera OBJECT (type 'camera'); null = the standalone config.camera */
+  activeCameraId: string | null
   /**
    * ID of the object whose tooltip is currently hovered.
    * Non-null → controls are paused; tooltip stays visible even when 3D hover ends.
@@ -38,6 +40,7 @@ export interface SceneState {
   setSelected: (id: string | null) => void
   setHovered: (id: string | null) => void
   setActiveControls: (id: string | null) => void
+  setActiveCamera: (id: string | null) => void
   setLockedTooltipId: (id: string | null) => void
   setLoadingState: (isLoading: boolean, progress: number) => void
   setContainerEl: (el: HTMLElement | null) => void
@@ -46,6 +49,8 @@ export interface SceneState {
   unregisterRef: (id: string) => void
   patchConfig: (patch: Partial<SceneConfig>) => void
   patchObject: (id: string, patch: Partial<SceneObjectConfig>) => void
+  /** Merges settings of a module; null turns it off. Leaves the scene objects alone. */
+  patchModule: <K extends keyof ModuleConfigs>(id: K, patch: Partial<ModuleConfigs[K]> | null) => void
   resetConfig: () => void
 }
 
@@ -82,6 +87,7 @@ function createSceneStore(initialConfig: SceneConfig) {
     selectedId: null,
     hoveredId: null,
     activeControlsId: initialConfig.activeControls ?? null,
+    activeCameraId: initialConfig.activeCamera ?? null,
     lockedTooltipId: null,
     isLoading: false,
     loadingProgress: 0,
@@ -92,6 +98,7 @@ function createSceneStore(initialConfig: SceneConfig) {
     setSelected: (id) => set({ selectedId: id }),
     setHovered: (id) => set({ hoveredId: id }),
     setActiveControls: (id) => set({ activeControlsId: id }),
+    setActiveCamera: (id) => set({ activeCameraId: id }),
     setLockedTooltipId: (id) => set({ lockedTooltipId: id }),
     setLoadingState: (isLoading, progress) => set({ isLoading, loadingProgress: progress }),
     setContainerEl: (el) => set({ containerEl: el }),
@@ -139,6 +146,14 @@ function createSceneStore(initialConfig: SceneConfig) {
         }
       }),
 
+    // Unlike patchConfig this doesn't rebuild objectsMap, so it is cheap enough for sliders
+    patchModule: (id, patch) =>
+      set((s) => {
+        const current = s.config.modules
+        const next = patch === null ? undefined : { ...current?.[id], ...patch }
+        return { config: { ...s.config, modules: { ...current, [id]: next } } }
+      }),
+
     resetConfig: () =>
       set(() => ({
         config: initialConfig,
@@ -147,6 +162,7 @@ function createSceneStore(initialConfig: SceneConfig) {
         selectedId: null,
         hoveredId: null,
         activeControlsId: initialConfig.activeControls ?? null,
+        activeCameraId: initialConfig.activeCamera ?? null,
         cameraTarget: initialConfig.camera.target ?? [0, 0, 0],
       })),
   }))

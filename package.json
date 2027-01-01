@@ -16,6 +16,14 @@
     "./vanilla": {
       "import": "./dist/icube.vanilla.es.js",
       "types": "./dist/types/vanilla.d.ts"
+    },
+    "./modules/*": {
+      "import": "./dist/modules/*.es.js",
+      "types": "./dist/types/modules/*/index.d.ts"
+    },
+    "./vanilla/modules/*": {
+      "import": "./dist/modules/*.vanilla.es.js",
+      "types": "./dist/types/modules/*/index.d.ts"
     }
   },
   "main": "./dist/icube.cjs.js",
@@ -32,9 +40,15 @@
   "peerDependencies": {
     "@react-three/drei": ">=9.0.0",
     "@react-three/fiber": ">=8.0.0",
+    "@react-three/postprocessing": ">=2.15.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
     "three": ">=0.150.0"
+  },
+  "peerDependenciesMeta": {
+    "@react-three/postprocessing": {
+      "optional": true
+    }
   },
   "dependencies": {
     "gsap": "^3.12.5",
@@ -44,6 +58,7 @@
     "@eslint/js": "^10.0.1",
     "@react-three/drei": "^9.115.0",
     "@react-three/fiber": "^8.17.0",
+    "@react-three/postprocessing": "^2.19.1",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.168.0",

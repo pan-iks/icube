@@ -12,7 +12,7 @@ Define your scene in a plain JSON config and render it as a React component or e
 - **Camera system** — perspective/orthographic, switchable controls (Orbit, Trackball, Fly)
 - **Camera fly-to** — GSAP-animated camera moves with smooth target transitions
 - **HTML tooltips** — overlay per object, hover/click/always trigger, controls auto-pause
-- **Custom object events** — clicking/hovering 3D objects dispatches typed DOM events
+- **Interactions** — click/hover a 3D object to fire events, switch cameras, play animations, or patch properties — no host JS needed
 - **DOM event bus** — two-way communication without component refs
 - **TypeScript-first** — full type coverage, augmented HTMLElementEventMap
 
@@ -125,6 +125,7 @@ interface SceneConfig {
   objects?: SceneObjectConfig[]
   animations?: AnimationConfig[]
   selection?: SelectionConfig
+  modules?: ModuleConfigs     // settings of optional modules, see Modules
 }
 ```
 
@@ -252,7 +253,7 @@ Flat list of scene objects. Build hierarchy with `children` (array of IDs).
   children?: string[]     // IDs of child objects (nested transforms)
   interactive?: boolean   // enables pointer events
   selectable?: boolean    // clicking sets this as selected
-  events?: ObjectEvents   // custom DOM events (see Custom object events)
+  interactions?: Interactions // click/hover actions — events, camera, animation, property patch (see Interactions)
   tooltip?: TooltipConfig // HTML overlay (see Tooltips)
 }
 ```
@@ -270,9 +271,15 @@ Inline geometry — no asset loading required.
     color?: string; metalness?: number; roughness?: number
     wireframe?: boolean; transparent?: boolean; opacity?: number
     emissive?: string; emissiveIntensity?: number
+    map?: string        // color texture URL (multiplied with `color`)
+    mapOffset?: [u, v]  // shifts `map`, default [0, 0]
+    mapRepeat?: [u, v]  // how much of `map` the surface spans, default [1, 1]
+    normalMap?: string  // normal map URL
   }
 }
 ```
+
+If a texture fails to load, the object keeps its plain material and `icube:error` is fired.
 
 Geometry args by type:
 
@@ -312,6 +319,62 @@ Invisible transform container. Use with `children` to build hierarchies.
 { "id": "car-rig", "type": "group", "children": ["car-body", "wheel-fl", "wheel-fr"] }
 ```
 
+#### `type: 'camera'`
+
+A camera as a regular scene node — it can be a child of any object (inherits the parent
+transform) and animated via `animations[].targetId` like everything else.
+
+```ts
+{
+  type: 'camera'
+  cameraType?: 'perspective' | 'orthographic'  // default: 'perspective'
+  fov?: number        // perspective, default 50
+  zoom?: number       // orthographic, default 1
+  near?: number
+  far?: number
+  target?: [x, y, z]  // world point to keep looking at (tracked every frame);
+                      // omit to orient via `rotation`
+  helper?: boolean    // wireframe gizmo while the camera is NOT active (authoring aid)
+}
+```
+
+Pick the initial camera with top-level `activeCamera: '<camera-object-id>'`; without it the
+standalone `camera` config is used. Switch at runtime:
+
+```js
+container.dispatchEvent(new CustomEvent('icube:cmd:set-camera', {
+  bubbles: true,
+  detail: { id: 'cam-detail' },   // null → back to config.camera
+}))
+// vanilla: instance.setCamera('cam-detail')
+```
+
+While a camera *object* is active, user controls (orbit/trackball/fly) are disabled — object
+cameras are authored viewpoints (parented/animated); controls would fight their transform.
+Switching back to the standalone camera (`id: null`) re-enables them.
+
+**Switch cameras purely from config — no host JS needed** by adding a `setCamera` action to
+any object's `interactions` (see [Interactions](#interactions) below):
+
+```json
+{ "id": "product-hotspot", "type": "primitive", "interactive": true,
+  "interactions": { "click": [{ "type": "setCamera", "cameraId": "cam-detail" }] } }
+```
+
+**Orbiting camera rig** — camera parented to a spinning group, always facing the product:
+
+```json
+"objects": [
+  { "id": "rig", "type": "group", "children": ["cam-orbit"] },
+  { "id": "cam-orbit", "type": "camera", "position": [0, 2, 6], "target": [0, 1, 0], "helper": true }
+],
+"activeCamera": "cam-orbit",
+"animations": [
+  { "id": "rig-spin", "targetId": "rig", "trigger": "load", "duration": 12, "repeat": -1,
+    "ease": "none", "keyframes": [ { "at": 0, "rotation": [0,0,0] }, { "at": 1, "rotation": [0,360,0] } ] }
+]
+```
+
 ---
 
 ### `animations`
@@ -322,7 +385,7 @@ GSAP-powered keyframe animations.
 {
   id: string
   targetId: string            // ID of object to animate
-  trigger: 'scroll' | 'click' | 'hover' | 'load'
+  trigger: 'scroll' | 'click' | 'hover' | 'load' | 'manual'
   keyframes: Array<{
     at: number                // 0–1 progress within this animation
     position?: [x, y, z]
@@ -334,10 +397,27 @@ GSAP-powered keyframe animations.
   delay?: number
   ease?: string               // GSAP ease string, e.g. 'power2.inOut'
   scrollRange?: [start, end]  // 0–1 fraction of total page scroll, default [0,1]
-  triggerElementId?: string   // DOM element ID for click/hover triggers
+  triggerElementId?: string   // DOM element ID for click/hover triggers (default: the scene container)
   repeat?: number             // -1 = infinite
   yoyo?: boolean
 }
+```
+
+`trigger: 'click' | 'hover'` fires from `triggerElementId` (any DOM element on the page) or,
+if unset, the scene container itself. **To trigger an animation from a scene object's own
+click/hover — including animating a *different* object than the one clicked — use that
+object's `interactions` with a `playAnimation` action** (see [Interactions](#interactions)),
+not the animation's own trigger. This keeps every "when you click this 3D thing, do X" rule
+in one place (the object), instead of split across objects and animations.
+
+**`manual`** never auto-plays — drive it externally via the `icube:cmd:animate` event or the
+vanilla `playAnimation()` / `pauseAnimation()` / `stopAnimation()` API:
+
+```js
+container.dispatchEvent(new CustomEvent('icube:cmd:animate', {
+  bubbles: true,
+  detail: { id: 'door-open', action: 'play' },   // 'play' | 'pause' | 'stop' | 'reverse'
+}))
 ```
 
 **Scroll fly-in during first half of page:**
@@ -410,29 +490,161 @@ HTML overlay anchored to any object in 3D space.
 
 ---
 
-## Custom object events
+## Interactions
 
-Fire DOM events when users interact with 3D objects.
+One place to declare everything that happens when a user clicks or hovers a 3D object — no
+host page JS needed. Each trigger (`click` / `hoverEnter` / `hoverLeave`) runs a **list** of
+actions, in order, so one click can fire a DOM event, switch camera, play an animation, and
+tweak a property, all at once:
 
-```json
-"events": {
-  "click":      { "type": "product-selected", "detail": { "sku": "ABC-123" } },
-  "hoverEnter": "product-hover-start",
-  "hoverLeave": "product-hover-end"
+```ts
+interactions?: {
+  click?: InteractionAction[]
+  hoverEnter?: InteractionAction[]
+  hoverLeave?: InteractionAction[]
 }
 ```
 
-Shorthand (string) = event type only. Full form adds extra `detail` fields.
+Requires `interactive: true` (or `selectable`) on the object so it receives pointer events.
 
-All object events are dispatched on the container element with `{ objectId, objectConfig, ...extraDetail }` in `event.detail`:
+### Action types
 
-```js
-container.addEventListener('product-selected', (e) => {
-  console.log(e.detail.objectId, e.detail.sku)
-})
+```ts
+// Dispatch a custom DOM event on the scene container
+{ type: 'fireEvent', eventType: string, detail?: Record<string, unknown> }
+
+// Activate a camera object (or null for the standalone `camera` config)
+{ type: 'setCamera', cameraId: string | null }
+
+// Control an animations[] timeline by id
+{ type: 'playAnimation', animationId: string, mode?: 'play' | 'pause' | 'stop' | 'reverse' }
+
+// Instantly merge a patch into a scene object's config (no host JS, no animation)
+{ type: 'patchObject', targetId?: string, patch: Partial<SceneObjectConfig> }
 ```
 
-Supported triggers: `click`, `hoverEnter`, `hoverLeave`.
+**`fireEvent`** — replaces the old `events` field. Dispatched on the container element with
+`{ objectId, objectConfig, ...detail }`:
+
+```json
+"interactions": {
+  "click": [{ "type": "fireEvent", "eventType": "product-selected", "detail": { "sku": "ABC-123" } }]
+}
+```
+```js
+container.addEventListener('product-selected', (e) => console.log(e.detail.objectId, e.detail.sku))
+```
+
+**`setCamera`** — see [camera objects](#type-camera) above. Special case: if `hoverEnter`
+switches camera and `hoverLeave` does **not** itself include a `setCamera` action, the camera
+active before the hover is automatically restored on hover-out — no need to remember/repeat it.
+
+**`playAnimation`** — click one object, animate a *different* one (`targetId` on the
+animation names what moves; this action just says what triggers it):
+
+```json
+{
+  "objects": [
+    { "id": "button", "type": "primitive", "interactive": true,
+      "interactions": { "click": [{ "type": "playAnimation", "animationId": "spin-box" }] } },
+    { "id": "box", "type": "primitive" }
+  ],
+  "animations": [
+    { "id": "spin-box", "targetId": "box", "trigger": "manual", "duration": 1,
+      "keyframes": [{ "at": 0, "rotation": [0,0,0] }, { "at": 1, "rotation": [0,360,0] }] }
+  ]
+}
+```
+
+**`patchObject`** — instant property change, e.g. a color swap on click:
+
+```json
+"interactions": {
+  "click": [{ "type": "patchObject", "patch": { "material": { "color": "#22c55e" } } }]
+}
+```
+Omit `targetId` to patch the object itself, or set it to patch another object by id. This is
+a discrete, non-animated change — a tweened/animated version (color keyframes in
+`animations[]`) is planned; `patchObject` stays useful alongside it for instant toggles.
+
+**Multiple actions, one click:**
+
+```json
+"interactions": {
+  "click": [
+    { "type": "setCamera", "cameraId": "cam-detail" },
+    { "type": "playAnimation", "animationId": "highlight-pulse" },
+    { "type": "fireEvent", "eventType": "product-focused" }
+  ]
+}
+```
+
+---
+
+## Modules
+
+Optional features with their own entry point. A module that is not imported adds nothing to the bundle.
+Pass the module in, and put its settings under its id in `config.modules`:
+
+```tsx
+import { SceneConfigurator } from 'icube'
+import { daylight } from 'icube/modules/daylight'
+
+const MODULES = [daylight]
+
+<SceneConfigurator ref={ref} config={config} modules={MODULES} />
+
+ref.current?.updateModule('daylight', { time: '2026-12-21T09:00' })  // merged into the settings
+ref.current?.updateModule('daylight', null)                          // off
+```
+
+`updateModule` is cheap enough to call from a slider. Vanilla JS uses its own build of each module:
+
+```js
+import { mount } from 'icube/vanilla'
+import { daylight } from 'icube/vanilla/modules/daylight'
+const instance = await mount(element, { config, modules: [daylight] })
+```
+
+```html
+<script src="icube.iife.js"></script>
+<script src="modules/daylight.iife.js"></script>
+<script>
+  ICube.mount(element, { config, modules: [ICubeDaylight.daylight] })
+</script>
+```
+
+### `daylight`
+
+Sun, sky and shadows for a place, date and time. It brings its own lights, so leave the sun and ambient light out
+of `config.lights`. Shadows need `renderer.shadows` and `castShadow` / `receiveShadow` on the objects.
+
+```ts
+modules: {
+  daylight: {
+    time?: string            // '2026-06-21T14:30' on the clock in timeZone; with an offset ('…Z') an exact moment. Default: now
+    timeZone?: string        // e.g. 'Europe/Prague'. Default: the browser's
+    latitude: number         // degrees, north positive
+    longitude: number        // degrees, east positive
+    north?: number           // where north is: degrees clockwise from -Z, seen from above. Default: 0
+    sunIntensity?: number    // default: 3
+    skyIntensity?: number    // default: 1.5
+    background?: boolean     // color the background by the time of day. Default: true
+    shadow?: {
+      center?: Vec3          // middle of the area with shadows. Default: [0, 0, 0]
+      radius?: number        // smaller = sharper. Default: 20
+      reach?: number         // how far from center objects still cast shadows into it. Default: 4 × radius
+      mapSize?: number       // default: 2048
+    }
+    shadowOnly?: string[]    // objects that are invisible but block the sun: a ceiling, the houses around
+    cutout?: { min: Vec3, max: Vec3 }  // box where shadowOnly objects don't block it: a flat within its own house
+  }
+}
+```
+
+The position of the sun is accurate to about 0.01° (without refraction); brightness and colors are illustrative.
+Transparent materials let the sun through. `getSunInfo(settings)` returns `azimuth`, `elevation`, `sunrise` and
+`sunset` for your UI.
 
 ---
 
@@ -443,11 +655,13 @@ Dispatch on the scene container element to control the scene programmatically.
 | Event | Detail | Effect |
 |---|---|---|
 | `icube:cmd:select` | `{ id: string \| null }` | Select / deselect object |
-| `icube:cmd:camera` | `{ position?, target?, duration?, controls? }` | GSAP camera fly-to |
+| `icube:cmd:camera` | `{ position?, target?, path?, keepDistance?, duration?, controls? }` | GSAP camera fly-to; `path: 'orbit'` swings around the target instead of flying straight. React: `ref.current.flyTo(detail)` |
 | `icube:cmd:set-controls` | `{ id: string \| null }` | Switch controls preset |
+| `icube:cmd:set-camera` | `{ id: string \| null }` | Switch to a camera object (null = config.camera) |
 | `icube:cmd:animate` | `{ id, action: 'play'\|'pause'\|'stop'\|'reverse' }` | Control animation |
 | `icube:cmd:update-object` | `{ id, ...Partial<SceneObjectConfig> }` | Patch object config |
 | `icube:cmd:update-config` | `Partial<SceneConfig>` | Patch scene config |
+| `icube:cmd:update-module` | `{ id, patch: object \| null }` | Patch settings of a module (null = off) |
 
 ```js
 const container = document.querySelector('#scene div')
@@ -481,6 +695,7 @@ Dispatched on the container element:
 | `icube:ready` | `{}` |
 | `icube:select` | `{ objectId: string \| null, objectConfig? }` |
 | `icube:hover` | `{ objectId: string \| null, objectConfig? }` |
+| `icube:camera` | `{ cameraId: string \| null }` — fires on ANY camera switch: cmd event, setCamera(), or a declarative interactions `setCamera` action |
 
 ```js
 container.addEventListener('icube:select', (e) => {
@@ -499,6 +714,7 @@ import { mount } from 'icube/vanilla'
 
 const instance = mount(element, {
   config: SceneConfig | string,       // config object or URL to JSON
+  modules?: IcubeModule[],            // see Modules
   onReady?: () => void,
   onObjectSelect?: (id: string | null) => void,
   onObjectHover?: (id: string | null) => void,
@@ -507,12 +723,14 @@ const instance = mount(element, {
 
 instance.select(id: string | null): void
 instance.setControls(id: string | null): void
+instance.setCamera(id: string | null): void
 instance.update(patch: Partial<SceneConfig>): void
 instance.updateObject(id: string, patch: Partial<SceneObjectConfig>): void
+instance.updateModule(id: string, patch: object | null): void
 instance.playAnimation(id: string): void
 instance.pauseAnimation(id: string): void
 instance.stopAnimation(id: string): void
-instance.on(event: 'select' | 'hover' | 'ready', handler: Function): () => void
+instance.on(event: 'select' | 'hover' | 'ready' | 'camera', handler: Function): () => void
 instance.unmount(): void
 ```
 
@@ -541,7 +759,7 @@ git clone …
 cd icube
 npm install
 npm run dev        # playground dev server
-npm run build      # dist/icube.es.js + dist/icube.iife.js
+npm run build      # dist/icube.es.js + dist/icube.iife.js + dist/modules/*
 npm run typecheck  # TypeScript check
 npm run lint       # ESLint
 ```
