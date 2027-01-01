@@ -28,6 +28,7 @@ npm install icube
 
 ```bash
 npm install three @react-three/fiber @react-three/drei react react-dom
+npm install @react-three/postprocessing  # only if you use config.postprocessing
 ```
 
 ---
