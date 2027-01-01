@@ -194,6 +194,54 @@ export interface EnvironmentConfig {
   background?: boolean
   blur?: number
   intensity?: number
+  /** Static orientation of the environment map (lighting + reflections) — degrees by default */
+  rotation?: EulerAngles
+}
+
+// ─── Postprocessing ────────────────────────────────────────────────────────────
+
+/**
+ * Screen-space bloom — glows bright/emissive pixels (e.g. an emissive material, a strong
+ * point light's highlight) above `luminanceThreshold`. `true` enables it with defaults.
+ */
+export interface BloomEffectConfig {
+  /** Glow strength. Default: 1.2 */
+  intensity?: number
+  /** Pixels dimmer than this (0–1, pre-tonemapped luminance) are not bloomed. Default: 0.25 */
+  luminanceThreshold?: number
+  /** Softness of the threshold cutoff (0–1). Default: 0.9 */
+  luminanceSmoothing?: number
+  /** Higher-quality, softer blur via mipmaps — costs a bit more. Default: true */
+  mipmapBlur?: boolean
+}
+
+/**
+ * Volumetric light shafts radiating from a scene object ("god rays" / crepuscular rays).
+ * Requires `sourceId` to resolve to a mounted object — nothing renders until it does.
+ */
+export interface GodRaysEffectConfig {
+  /** Id of the scene object to treat as the light source occluder */
+  sourceId: string
+  /** Ray sample count — higher is smoother but costs more. Default: 60 */
+  samples?: number
+  /** How tightly rays cling to their source (0–1). Default: 0.96 */
+  density?: number
+  /** Per-sample falloff (0–1). Default: 0.9 */
+  decay?: number
+  /** Overall ray strength (0–1). Default: 0.4 */
+  weight?: number
+  /** Brightness multiplier applied after accumulation. Default: 0.6 */
+  exposure?: number
+  /** Maximum brightness clamp (0–1). Default: 1 */
+  clampMax?: number
+  /** Soften the ray edges with an extra blur pass. Default: true */
+  blur?: boolean
+}
+
+export interface PostprocessingConfig {
+  /** `true` enables with defaults; an object fine-tunes it */
+  bloom?: boolean | BloomEffectConfig
+  godRays?: GodRaysEffectConfig
 }
 
 // ─── Materials ─────────────────────────────────────────────────────────────────
@@ -216,7 +264,16 @@ export interface MaterialOverride {
 export type PrimitiveGeometry = 'box' | 'sphere' | 'cylinder' | 'plane' | 'torus'
 
 export interface PrimitiveMaterialConfig {
+  /** Multiplied with `map` when both are set. Default: '#ffffff' */
   color?: ColorValue
+  /** Color texture URL */
+  map?: string
+  /** Shifts `map` in UV units [u, v]. Edge pixels are stretched past the border. Default: [0, 0] */
+  mapOffset?: [number, number]
+  /** How much of `map` the surface spans [u, v]; below 1 enlarges the image. Default: [1, 1] */
+  mapRepeat?: [number, number]
+  /** Tangent-space normal map URL */
+  normalMap?: string
   metalness?: number
   roughness?: number
   wireframe?: boolean
@@ -244,7 +301,17 @@ export interface PrimitiveObjectConfig extends BaseObjectConfig {
 
 // ─── Animations ────────────────────────────────────────────────────────────────
 
-export type AnimationTrigger = 'scroll' | 'click' | 'hover' | 'load'
+/**
+ * - 'load'   — plays once the scene (and the target object) mounts
+ * - 'scroll' — scrubbed by page scroll (see scrollRange)
+ * - 'click'  — plays on click of triggerObjectId (scene object) / triggerElementId (DOM) /
+ *              the whole container when neither is set
+ * - 'hover'  — plays on hover-in, reverses on hover-out; same trigger resolution as 'click'
+ * - 'manual' — never auto-plays; control it externally via the icube:cmd:animate event,
+ *              vanilla playAnimation()/pauseAnimation()/stopAnimation(), or trigger it from
+ *              another object's `events` in the host page
+ */
+export type AnimationTrigger = 'scroll' | 'click' | 'hover' | 'load' | 'manual'
 
 export interface AnimationKeyframe {
   /** Progress within animation: 0–1 */
@@ -263,7 +330,12 @@ export interface AnimationConfig {
   trigger: AnimationTrigger
   /** For 'scroll': CSS selector of scroll container, defaults to window */
   scrollContainer?: string
-  /** For 'click'/'hover': ID of DOM element triggering the animation */
+  /**
+   * For 'click'/'hover': ID of a DOM element (anywhere on the page) triggering the animation.
+   * Omit to trigger from the scene container itself. To trigger from a SCENE OBJECT's
+   * click/hover instead, use that object's `interactions` (`playAnimation` action) —
+   * it composes with other actions (camera switch, property patch) in one place.
+   */
   triggerElementId?: string
   duration?: number
   delay?: number
@@ -312,20 +384,54 @@ export interface TooltipConfig {
   className?: string
 }
 
-// ─── Object events ─────────────────────────────────────────────────────────────
+// ─── Declarative interactions ──────────────────────────────────────────────────
 
-/** Interaction triggers that can fire custom DOM events */
-export type ObjectEventTrigger = 'click' | 'hoverEnter' | 'hoverLeave'
+/** click fires once per click; hoverEnter/hoverLeave bracket a hover span */
+export type InteractionTrigger = 'click' | 'hoverEnter' | 'hoverLeave'
 
-export interface ObjectEventBinding {
+/** Dispatches a custom DOM event on the scene container — same shape as the old `events` field */
+export interface FireEventAction {
+  type: 'fireEvent'
   /** DOM event type dispatched on the scene container element */
-  type: string
+  eventType: string
   /** Extra static data merged into event.detail (objectId + objectConfig always included) */
   detail?: Record<string, unknown>
 }
 
-/** Shorthand string = just the event type, no extra detail */
-export type ObjectEventValue = string | ObjectEventBinding
+/** Activates a camera object (or the standalone `camera` config when cameraId is null) */
+export interface SetCameraAction {
+  type: 'setCamera'
+  /** Id of a `type: 'camera'` scene object to activate; null = the standalone `camera` config */
+  cameraId: string | null
+}
+
+/** Controls a GSAP timeline defined in `animations[]` */
+export interface PlayAnimationAction {
+  type: 'playAnimation'
+  animationId: string
+  /** Default: 'play' */
+  mode?: 'play' | 'pause' | 'stop' | 'reverse'
+}
+
+/**
+ * Merges a shallow patch into a scene object's config — an instant (non-animated) property
+ * change, e.g. swapping a material color on click. Same mechanism as icube:cmd:update-object.
+ * A tweened/animated version of this (e.g. color keyframes) is planned for `animations[]`;
+ * this action type is forward-compatible with that — it will keep working unchanged.
+ */
+export interface PatchObjectAction {
+  type: 'patchObject'
+  /** Object to patch; omit to patch the object that owns this interaction (self) */
+  targetId?: string
+  /** Shallow patch — e.g. `{ material: { color: '#22c55e' } }` for a primitive */
+  patch: Partial<SceneObjectConfig>
+}
+
+export type InteractionActionConfig =
+  | FireEventAction
+  | SetCameraAction
+  | PlayAnimationAction
+  | PatchObjectAction
 
 interface BaseObjectConfig {
   /**
@@ -344,6 +450,23 @@ interface BaseObjectConfig {
   castShadow?: boolean
   receiveShadow?: boolean
   /**
+   * Where this object's content sits relative to its own transform origin — the point
+   * `position`/`rotation`/`scale` act on. Expressed as a point in the content's own
+   * (un-rotated, un-scaled) local units, using whatever coordinate system that content
+   * is naturally centered in (for a primitive, its geometry args; for a model, the
+   * asset's own origin).
+   *
+   * Default: [0,0,0] — e.g. a box primitive is centered on its origin, so it rotates/
+   * scales around its middle. `pivot: [0, -0.5, 0]` on a 1-unit box (spanning y −0.5…0.5)
+   * moves what was the bottom face to the origin — it now rotates/scales around its base,
+   * like an object resting on the ground, and `position.y` now means "height of the base"
+   * instead of "height of the center".
+   *
+   * Purely a rendering offset of the content itself — children, `tooltip.position`, and
+   * `interactions` are unaffected; they stay relative to the transform origin as before.
+   */
+  pivot?: Vec3
+  /**
    * Child objects. Two interchangeable (and mixable) forms:
    * - **id reference** (`string`) — points at another object defined elsewhere in `objects[]`
    * - **inline object** (`SceneObjectConfig`) — a nested subtree defined right here
@@ -356,17 +479,28 @@ interface BaseObjectConfig {
   interactive?: boolean
   /** Whether clicking this object sets it as selected */
   selectable?: boolean
-  /**
-   * Custom DOM events to dispatch on the scene container when this object is interacted with.
-   * Dispatched events always include { objectId, objectConfig } in detail, plus any extra
-   * static detail defined here.
-   *
-   * @example
-   * events: { click: 'product-selected', hoverEnter: { type: 'product-hover', detail: { sku: '123' } } }
-   */
-  events?: Partial<Record<ObjectEventTrigger, ObjectEventValue>>
   /** HTML overlay tooltip rendered above this object in screen space */
   tooltip?: TooltipConfig
+  /**
+   * Declarative interactions — click/hover this object to run a list of actions, entirely in
+   * config, no host page JS required. One trigger can run multiple actions (fire an event AND
+   * switch camera AND play an animation). Requires `interactive: true` (or `selectable`).
+   *
+   * `hoverEnter`/`hoverLeave` are independent buckets, EXCEPT for `setCamera`: if hoverEnter
+   * switches camera and hoverLeave doesn't itself include a `setCamera` action, the camera
+   * that was active before the hover started is restored automatically on hover-out.
+   *
+   * @example
+   * interactions: {
+   *   click: [
+   *     { type: 'setCamera', cameraId: 'cam-detail' },
+   *     { type: 'playAnimation', animationId: 'spin' },
+   *     { type: 'patchObject', patch: { material: { color: '#22c55e' } } },
+   *   ],
+   *   hoverEnter: [{ type: 'fireEvent', eventType: 'product-hover', detail: { sku: '123' } }],
+   * }
+   */
+  interactions?: Partial<Record<InteractionTrigger, InteractionActionConfig[]>>
 }
 
 export interface ModelObjectConfig extends BaseObjectConfig {
@@ -379,6 +513,12 @@ export interface ModelObjectConfig extends BaseObjectConfig {
 
 export interface GroupObjectConfig extends BaseObjectConfig {
   type: 'group'
+  /**
+   * Render a small axes-cross gizmo at this object's position (authoring aid for editors) —
+   * a 'group' has no mesh of its own otherwise, so it's invisible and unclickable in the
+   * viewport without it. Default: false.
+   */
+  helper?: boolean
 }
 
 export interface TextObjectConfig extends BaseObjectConfig {
@@ -407,7 +547,55 @@ export interface TextObjectConfig extends BaseObjectConfig {
   outlineColor?: ColorValue
 }
 
-export type SceneObjectConfig = ModelObjectConfig | GroupObjectConfig | PrimitiveObjectConfig | TextObjectConfig
+export interface SpriteObjectConfig extends BaseObjectConfig {
+  type: 'sprite'
+  /** Image URL (PNG/JPG/WebP — use an alpha channel for a non-rectangular shape) */
+  src: string
+  /** Tint multiplied over the texture. Default: '#ffffff' (no tint) */
+  color?: ColorValue
+  opacity?: number
+  /** Default: true — most sprite images rely on alpha transparency */
+  transparent?: boolean
+  /** World-space [width, height] of the billboard quad. Default: [1, 1] */
+  size?: [number, number]
+  /**
+   * Whether the sprite shrinks with distance from the camera (true, default) or stays a
+   * constant screen size regardless of distance (false) — e.g. for a fixed-size HUD marker.
+   */
+  sizeAttenuation?: boolean
+  /** Default: true. Set false for a marker that should always render on top (e.g. a HUD pin). */
+  depthTest?: boolean
+}
+
+export interface CameraObjectConfig extends BaseObjectConfig {
+  type: 'camera'
+  /** Default: 'perspective' */
+  cameraType?: CameraType
+  /** Perspective field of view in degrees. Default: 50 */
+  fov?: number
+  /** Orthographic zoom. Default: 1 */
+  zoom?: number
+  near?: number
+  far?: number
+  /**
+   * World-space point the camera keeps looking at — tracked every frame, so it stays
+   * valid while the camera (or any of its parents) animates. Omit to orient via `rotation`.
+   */
+  target?: Vec3
+  /**
+   * Render a small wireframe gizmo at the camera's position while it is NOT the active
+   * camera (authoring aid for editors). Default: false.
+   */
+  helper?: boolean
+}
+
+export type SceneObjectConfig =
+  | ModelObjectConfig
+  | GroupObjectConfig
+  | PrimitiveObjectConfig
+  | TextObjectConfig
+  | CameraObjectConfig
+  | SpriteObjectConfig
 
 // ─── Selection ─────────────────────────────────────────────────────────────────
 
@@ -450,6 +638,14 @@ export interface SceneConfig {
   assets?: AssetConfig[]
   camera: CameraConfig
   /**
+   * Id of a `type: 'camera'` scene object to render through initially. When unset (or the
+   * id doesn't resolve to a camera object) the standalone `camera` config above is used.
+   * Switch at runtime via the icube:cmd:set-camera event (null = back to `camera`).
+   * Camera objects are regular scene nodes: they can be children of other objects and be
+   * animated via `animations[].targetId`.
+   */
+  activeCamera?: string
+  /**
    * Camera controls — single config or array of named presets.
    * When array, use activeControls to pick which preset is active at start.
    * Switch at runtime via icube:cmd:set-controls event.
@@ -461,6 +657,11 @@ export interface SceneConfig {
   lights?: LightConfig[]
   environment?: EnvironmentConfig
   /**
+   * Screen-space effects (bloom, god rays). Requires the host app to have the peer
+   * dependency `@react-three/postprocessing` installed — only needed if this is set.
+   */
+  postprocessing?: PostprocessingConfig
+  /**
    * Scene objects. Author them flat with `children` id references, or as a nested tree with
    * inline `children` objects (or a mix). Normalized into a flat, globally-id-keyed map.
    */
@@ -468,7 +669,16 @@ export interface SceneConfig {
   animations?: AnimationConfig[]
   selection?: SelectionConfig
   fog?: FogConfig
+  /**
+   * Settings of optional modules by module id. A module runs only if it is also passed to
+   * `<SceneConfigurator modules>` / `mount({ modules })`. Change them at runtime with
+   * updateModule() or icube:cmd:update-module.
+   */
+  modules?: ModuleConfigs
 }
+
+/** Every module adds its settings here (declaration merging, see src/modules/daylight/types.ts) */
+export interface ModuleConfigs {}
 
 // ─── Config validation ────────────────────────────────────────────────────────
 
@@ -506,6 +716,23 @@ export interface ObjectHoverEvent {
   objectConfig?: SceneObjectConfig
 }
 
+export interface CameraChangeEvent {
+  /** Id of the now-active camera OBJECT, or null when using the standalone `camera` config */
+  cameraId: string | null
+}
+
+export interface AnimationLifecycleEvent {
+  /** The animations[].id this event is about */
+  id: string
+  /**
+   * - 'start' — the timeline started playing (play/replay, or a 'load' trigger firing at mount)
+   * - 'complete' — finished playing forward to the end. Never fires when `repeat: -1` (infinite)
+   * - 'repeat' — looped back to play again (`repeat` > 0 or -1)
+   * - 'reverseComplete' — finished reversing back to its start (e.g. a 'hover' trigger's hover-out)
+   */
+  state: 'start' | 'complete' | 'repeat' | 'reverseComplete'
+}
+
 // ─── Custom DOM Events ─────────────────────────────────────────────────────────
 
 export interface CmdSelectDetail {
@@ -514,12 +741,23 @@ export interface CmdSelectDetail {
 
 export interface CmdAnimateDetail {
   id: string
-  action: 'play' | 'pause' | 'stop' | 'reverse'
+  action: 'play' | 'pause' | 'stop' | 'reverse' | 'scrub'
+  /** Required for action 'scrub' — absolute timeline progress, 0–1. Mainly an authoring
+   *  aid (e.g. an editor dragging through a 'scroll' trigger's range without a real
+   *  scrollable page); bypasses whatever is normally driving the timeline. */
+  progress?: number
 }
 
 export interface CmdCameraDetail {
   position?: Vec3
   target?: Vec3
+  /**
+   * - 'linear' — straight line to `position` (default)
+   * - 'orbit'  — swings around the target, so the camera never passes through what it looks at
+   */
+  path?: 'linear' | 'orbit'
+  /** With path 'orbit': keep the current distance; `position` only gives the direction. Default: false */
+  keepDistance?: boolean
   /** Animation duration in seconds. Default: 1.2 */
   duration?: number
   /** Controls preset ID to activate after arriving. Default: 'orbit'. null = keep current. */
@@ -532,8 +770,20 @@ export interface CmdUpdateObjectDetail extends Partial<BaseObjectConfig> {
 
 export type CmdUpdateConfigDetail = Partial<SceneConfig>
 
+export interface CmdUpdateModuleDetail<K extends keyof ModuleConfigs = keyof ModuleConfigs> {
+  /** Module id, e.g. 'daylight' */
+  id: K
+  /** Merged into the module's settings; null turns the module off */
+  patch: Partial<ModuleConfigs[K]> | null
+}
+
 export interface CmdSetControlsDetail {
   /** ID of the controls preset to activate */
+  id: string | null
+}
+
+export interface CmdSetCameraDetail {
+  /** Id of a camera scene object to activate; null switches back to config.camera */
   id: string | null
 }
 
@@ -544,7 +794,9 @@ export interface LoadingEventDetail {
 }
 
 export interface ModelErrorDetail {
+  /** Failing object's id, or the sentinel '__environment__' for environment/HDRI load failures */
   objectId: string
+  /** Model URL, HDRI URL, or `preset:<name>` for built-in environment presets */
   src: string
   error: Error
 }
@@ -554,6 +806,14 @@ declare global {
     'icube:ready': CustomEvent<Record<string, never>>
     'icube:select': CustomEvent<ObjectSelectEvent>
     'icube:hover': CustomEvent<ObjectHoverEvent>
+    /**
+     * Fires whenever the active camera changes — from icube:cmd:set-camera, the vanilla
+     * setCamera() call, OR a declarative `cameraTrigger` firing on click/hover. This is the
+     * only reliable way to observe camera switches caused by config, not just by your own code.
+     */
+    'icube:camera': CustomEvent<CameraChangeEvent>
+    /** Fires on every timeline start/complete/repeat/reverseComplete — see AnimationLifecycleEvent. */
+    'icube:animation': CustomEvent<AnimationLifecycleEvent>
     'icube:loading': CustomEvent<LoadingEventDetail>
     'icube:error': CustomEvent<ModelErrorDetail>
     'icube:cmd:select': CustomEvent<CmdSelectDetail>
@@ -561,7 +821,9 @@ declare global {
     'icube:cmd:camera': CustomEvent<CmdCameraDetail>
     'icube:cmd:update-object': CustomEvent<CmdUpdateObjectDetail>
     'icube:cmd:update-config': CustomEvent<CmdUpdateConfigDetail>
+    'icube:cmd:update-module': CustomEvent<CmdUpdateModuleDetail>
     'icube:cmd:set-controls': CustomEvent<CmdSetControlsDetail>
+    'icube:cmd:set-camera': CustomEvent<CmdSetCameraDetail>
     'icube:cmd:reset': CustomEvent<Record<string, never>>
   }
 }

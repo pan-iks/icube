@@ -4,12 +4,24 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Mesh, type Object3D, type Material } from 'three'
 import { useSceneStore } from '../store/scene.store'
-import type { AnimationConfig } from '../types/config'
+import type { AnimationConfig, AnimationLifecycleEvent } from '../types/config'
 import { toScale } from '../utils/math'
 
 gsap.registerPlugin(ScrollTrigger)
 
 const DEG2RAD = Math.PI / 180
+
+/**
+ * Play for repeatable triggers (click, cmd:play). A finished timeline parked at its end
+ * would make play() a no-op — replay it instead. invalidate() re-records start values from
+ * the target's CURRENT state, so timelines animating the same object compose naturally
+ * (e.g. one click-animation moves it up, another moves it back — alternating clicks keep
+ * working instead of jumping to stale cached starts).
+ */
+function replay(tl: gsap.core.Timeline) {
+  if (tl.totalProgress() === 1) tl.invalidate().restart(true)
+  else tl.play()
+}
 
 /** Collects every material under an object so opacity keyframes can tween them all. */
 function collectMaterials(target: Object3D): Material[] {
@@ -118,12 +130,26 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
       const tl = buildTimeline(anim, target, degreesRotation)
       if (!tl) continue
 
+      const el = containerRef.current
+      const emit = (state: AnimationLifecycleEvent['state']) =>
+        el?.dispatchEvent(
+          new CustomEvent('icube:animation', { bubbles: true, detail: { id: anim.id, state } }),
+        )
+      tl.eventCallback('onStart', () => emit('start'))
+      tl.eventCallback('onComplete', () => emit('complete'))
+      tl.eventCallback('onRepeat', () => emit('repeat'))
+      tl.eventCallback('onReverseComplete', () => emit('reverseComplete'))
+
       timelines.set(anim.id, tl)
       built.add(anim.id)
 
       switch (anim.trigger) {
         case 'load':
           tl.play()
+          break
+
+        case 'manual':
+          // built paused — driven exclusively via icube:cmd:animate / vanilla API
           break
 
         case 'scroll': {
@@ -164,7 +190,7 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
             ? document.getElementById(anim.triggerElementId)
             : containerRef.current
 
-          const handler = () => tl.play()
+          const handler = () => replay(tl)
           el?.addEventListener('click', handler)
           timelines.set(`${anim.id}:cleanup`, { kill: () => el?.removeEventListener('click', handler) } as unknown as gsap.core.Timeline)
           break
@@ -206,20 +232,23 @@ export function AnimationController({ containerRef }: AnimationControllerProps) 
     }
   }, [animations, degreesRotation])
 
-  // Listen for icube:internal:animate commands forwarded from SceneConfigurator
+  // Listen for icube:internal:animate commands — forwarded from SceneConfigurator (the
+  // icube:cmd:animate event / vanilla API) AND dispatched directly by SceneObject for a
+  // `playAnimation` interaction action. One event, one handler, regardless of the source.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
 
     const handler = (e: Event) => {
-      const { id, action } = (e as CustomEvent<{ id: string; action: string }>).detail
+      const { id, action, progress } = (e as CustomEvent<{ id: string; action: string; progress?: number }>).detail
       const tl = timelinesRef.current.get(id)
       if (!tl) return
       switch (action) {
-        case 'play':    tl.play(); break
+        case 'play':    replay(tl); break
         case 'pause':   tl.pause(); break
         case 'stop':    tl.pause(0); break
         case 'reverse': tl.reverse(); break
+        case 'scrub':   if (progress !== undefined) tl.progress(progress); break
       }
     }
 

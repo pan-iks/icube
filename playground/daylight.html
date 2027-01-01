@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — daylight module</title>
+    <style>
+      * { margin: 0; box-sizing: border-box; }
+      body { height: 100vh; overflow: hidden; font: 14px system-ui, sans-serif; }
+      #app { position: fixed; inset: 0; }
+      #panel {
+        position: fixed; top: 20px; left: 20px; width: 260px; padding: 14px;
+        display: grid; gap: 10px; border-radius: 10px; background: #fff;
+      }
+      #panel input { width: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="panel">
+      <input type="date" id="date" value="2026-12-21" aria-label="Date" />
+      <input type="range" id="time" min="0" max="1435" step="5" value="720" aria-label="Time" />
+      <output id="info"></output>
+    </div>
+    <script type="module" src="./daylight.ts"></script>
+  </body>
+</html>

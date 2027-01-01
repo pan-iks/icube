@@ -1,6 +1,8 @@
 export { SceneConfigurator } from './components/SceneConfigurator'
 export type { SceneConfiguratorProps, SceneConfiguratorHandle } from './components/SceneConfigurator'
 
+export type { IcubeModule } from './modules/types'
+
 export { validateConfig } from './utils/config.normalize'
 
 export type {
@@ -26,6 +28,9 @@ export type {
   ShadowConfig,
   EnvironmentConfig,
   EnvironmentPreset,
+  BloomEffectConfig,
+  GodRaysEffectConfig,
+  PostprocessingConfig,
   MaterialOverride,
   AnimationConfig,
   AnimationTrigger,
@@ -37,19 +42,25 @@ export type {
   PrimitiveGeometry,
   PrimitiveMaterialConfig,
   TextObjectConfig,
+  CameraObjectConfig,
   ModelType,
   ModelAsset,
   AssetConfig,
   TooltipConfig,
-  ObjectEventTrigger,
-  ObjectEventBinding,
-  ObjectEventValue,
+  InteractionTrigger,
+  InteractionActionConfig,
+  FireEventAction,
+  SetCameraAction,
+  PlayAnimationAction,
+  PatchObjectAction,
   SelectionConfig,
   FogConfig,
   LinearFogConfig,
   Exp2FogConfig,
   ObjectSelectEvent,
   ObjectHoverEvent,
+  CameraChangeEvent,
+  AnimationLifecycleEvent,
   ConfigValidation,
   DanglingChildRef,
   ModelErrorDetail,
@@ -59,7 +70,10 @@ export type {
   CmdCameraDetail,
   CmdUpdateObjectDetail,
   CmdUpdateConfigDetail,
+  CmdUpdateModuleDetail,
+  ModuleConfigs,
   CmdSetControlsDetail,
+  CmdSetCameraDetail,
   Vec3,
   EulerAngles,
   ColorValue,

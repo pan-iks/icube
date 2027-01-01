@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import dts from 'vite-plugin-dts'
 import { resolve } from 'path'
+import { MODULES } from './vite.modules'
 
 // Library build: ESM + CJS, peers externalized
 export default defineConfig({
@@ -9,17 +10,21 @@ export default defineConfig({
     react(),
     dts({
       include: ['src'],
-      exclude: ['src/vanilla.ts', 'playground'],
+      exclude: ['src/vanilla.iife.ts', 'playground'],
       tsconfigPath: './tsconfig.build.json',
       outDir: 'dist/types',
     }),
   ],
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      // One build for all entries, so that modules share the store context with the core
+      entry: {
+        icube: resolve(__dirname, 'src/index.ts'),
+        ...Object.fromEntries(MODULES.map((id) => [`modules/${id}`, resolve(__dirname, `src/modules/${id}/index.ts`)])),
+      },
       name: 'ICube',
       formats: ['es', 'cjs'],
-      fileName: (format) => `icube.${format === 'es' ? 'es' : 'cjs'}.js`,
+      fileName: (format, name) => `${name}.${format === 'es' ? 'es' : 'cjs'}.js`,
     },
     rollupOptions: {
       external: [
@@ -29,6 +34,7 @@ export default defineConfig({
         'three',
         '@react-three/fiber',
         '@react-three/drei',
+        '@react-three/postprocessing',
       ],
       output: {
         globals: {
@@ -37,6 +43,7 @@ export default defineConfig({
           three: 'THREE',
           '@react-three/fiber': 'ReactThreeFiber',
           '@react-three/drei': 'Drei',
+          '@react-three/postprocessing': 'ReactPostprocessing',
         },
       },
     },

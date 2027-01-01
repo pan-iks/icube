@@ -5,6 +5,8 @@ interface Props {
   objectId: string
   src: string
   onCatch: (objectId: string, src: string, error: Error) => void
+  /** Rendered after a failure. Default: a red wireframe box */
+  fallback?: ReactNode
 }
 
 interface State {
@@ -29,6 +31,7 @@ export class ModelErrorBoundary extends Component<Props, State> {
 
   override render() {
     if (this.state.failed) {
+      if (this.props.fallback !== undefined) return this.props.fallback
       return (
         <mesh>
           <boxGeometry args={[1, 1, 1]} />

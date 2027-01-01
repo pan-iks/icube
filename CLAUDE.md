@@ -48,11 +48,25 @@ Two Vite configs produce two outputs:
 - **`vite.config.react.ts`** → `dist/icube.es.js` + `dist/icube.cjs.js`
   React, Three, R3F, Drei are external peer deps.
 
-- **`vite.config.vanilla.ts`** → `dist/icube.iife.js`
+- **`vite.config.vanilla.ts`** (`--mode es | iife | iife-<module>`) → `dist/icube.iife.js`, `dist/icube.vanilla.es.js`
   Everything bundled. Three.js must also be bundled (no UMD build in 0.168).
   `process.env.NODE_ENV` must be replaced via Vite `define` (React CJS crashes otherwise).
 
 **Never add `process.*` references — they break the IIFE build.**
+
+### Optional modules
+
+Features most scenes don't need live in `src/modules/<id>/` and have their own entry point (`icube/modules/<id>`), so
+they cost nothing unless imported. `daylight` is the pattern to follow.
+
+- A module is `{ id, Component }` (`src/modules/types.ts`). `SceneModules.tsx` renders it inside the Canvas while
+  `config.modules[id]` is set. Settings are plain JSON; their type is added to `ModuleConfigs` by declaration merging.
+- Modules import the core **only** through `src/modules/api.ts` (types are fine from anywhere) and the core never
+  imports a module. The script-tag builds take `api.ts`, React, Fiber and Three from `ICube.shared`
+  (`src/vanilla.iife.ts`): a second copy of the store context would not see the scene.
+- Change settings with `updateModule`, not `update`: `patchConfig` rebuilds `objectsMap` and re-renders every object.
+- New module: create the folder, add the id to `MODULES` in `vite.modules.ts`, document it in the README. A heavy
+  dependency (physics engine) belongs in the module, as an optional peer dependency.
 
 ### DOM event bus
 
@@ -61,7 +75,7 @@ The container `<div>` wrapping the canvas is a two-way event bus:
 ```
 outside → container → library   icube:cmd:camera, icube:cmd:select, …
 library → container → outside   icube:ready, icube:select, icube:hover
-per-object                       user-defined types from config.objects[].events
+per-object                       user-defined types from config.objects[].interactions (fireEvent action)
 ```
 
 All event types are declared in `HTMLElementEventMap` augmentation at the bottom of
@@ -101,6 +115,9 @@ Tooltip visibility uses a two-layer system:
 `PrimitiveObject.tsx` is **not** lazy-loaded (unlike GLTF/FBX which are code-split). It's
 lightweight synchronous JSX. Selection color is applied directly as JSX props, not via
 `useEffect`, because the material recreates on geometry type change anyway.
+
+Textures (`material.map`, `material.normalMap`) are assigned imperatively by `MaterialTexture`,
+not as JSX props: R3F v8 forces sRGB on every texture prop, which corrupts normal maps.
 
 ### Object tree — nested authoring, flat runtime
 
@@ -149,6 +166,7 @@ src/components/
   CameraController.tsx        GSAP camera fly-to (inside Canvas, reads icube:internal:camera)
   SceneLights.tsx             Maps config.lights → Three.js light primitives
   SceneEnvironment.tsx        Drei <Environment>
+  SceneModules.tsx            Renders optional modules that have settings in config.modules
   SceneObjects.tsx            Root objects resolver
   SceneObject.tsx             Recursive object renderer + interaction + tooltip
   Tooltip.tsx                 Drei Html overlay with controls lock/unlock
@@ -156,6 +174,8 @@ src/components/
     GltfObject.tsx            Lazy-loaded GLTF/GLB via useGLTF
     FbxObject.tsx             Lazy-loaded FBX via useFBX
     PrimitiveObject.tsx       Inline geometry (box/sphere/cylinder/plane/torus)
+    MaterialTexture.tsx       Loads a primitive's map/normalMap and sets it on the material
+    SpriteObject.tsx          Lazy-loaded billboard sprite via useTexture (Drei)
 src/animation/
   AnimationController.tsx     GSAP timelines from config.animations
 src/interaction/
@@ -163,6 +183,9 @@ src/interaction/
 src/utils/
   math.ts                     Vec3/Euler → THREE.* conversions
   config.normalize.ts         Normalize config (fill defaults, build flat maps)
+src/modules/
+  types.ts, api.ts            Module interface; the only door from modules to the core
+  daylight/                   Sun, sky and shadows by place, date and time
 src/index.ts                  React entry — re-exports SceneConfigurator + types
 src/vanilla.ts                Vanilla entry — mount/unmount/update/on
 playground/                   Dev examples (not part of library build)
@@ -192,3 +215,7 @@ playground/                   Dev examples (not part of library build)
 ## Known missing features (future work)
 
 - Instanced mesh support for many identical primitives
+- Animated (tweened) material color/property keyframes in `animations[]` — currently only
+  position/rotation/scale/opacity tween; `patchObject` interactions cover instant (non-animated)
+  color changes today. When added, keep it composable with the existing `playAnimation`
+  interaction action — no redesign of the interactions system should be needed.
