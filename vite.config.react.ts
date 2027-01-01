@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src'],
       exclude: ['src/vanilla.iife.ts', 'playground'],
       tsconfigPath: './tsconfig.build.json',
-      outDir: 'dist/types',
+      outDirs: 'dist/types',
     }),
   ],
   build: {
@@ -24,7 +24,8 @@ export default defineConfig({
       },
       name: 'ICube',
       formats: ['es', 'cjs'],
-      fileName: (format, name) => `${name}.${format === 'es' ? 'es' : 'cjs'}.js`,
+      // .cjs, not .cjs.js: the package has "type": "module", so Node would read .js as ESM
+      fileName: (format, name) => (format === 'es' ? `${name}.es.js` : `${name}.cjs`),
     },
     rollupOptions: {
       external: [

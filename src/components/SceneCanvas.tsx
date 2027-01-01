@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Grid } from '@react-three/drei'
 import * as THREE from 'three'
@@ -11,10 +12,19 @@ import { SceneLights } from './SceneLights'
 import { SceneEnvironment } from './SceneEnvironment'
 import { SceneObjects } from './SceneObjects'
 import { SceneModules } from './SceneModules'
-import { ScenePostprocessing } from './ScenePostprocessing'
 import { SelectionManager } from '../interaction/SelectionManager'
 import { AnimationController } from '../animation/AnimationController'
 import type { IcubeModule } from '../modules/types'
+
+// Lazy: @react-three/postprocessing is an optional peer, needed only when config.postprocessing is set
+const ScenePostprocessing = lazy(() =>
+  import('./ScenePostprocessing')
+    .then((m) => ({ default: m.ScenePostprocessing }))
+    .catch((error: unknown) => {
+      console.error('[icube] config.postprocessing needs the package @react-three/postprocessing:', error)
+      return { default: () => null }
+    }),
+)
 
 interface SceneCanvasProps {
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -28,6 +38,7 @@ interface SceneCanvasProps {
 
 export function SceneCanvas({ containerRef, grid, modules }: SceneCanvasProps) {
   const rendererConfig = useSceneStore((s) => s.config.renderer)
+  const hasPostprocessing = useSceneStore((s) => !!s.config.postprocessing)
   const setSelected = useSceneStore((s) => s.setSelected)
   const r = rendererConfig ?? {}
 
@@ -111,7 +122,11 @@ export function SceneCanvas({ containerRef, grid, modules }: SceneCanvasProps) {
       <SelectionManager />
       <AnimationController containerRef={containerRef} />
       <SceneModules modules={modules} />
-      <ScenePostprocessing />
+      {hasPostprocessing && (
+        <Suspense fallback={null}>
+          <ScenePostprocessing />
+        </Suspense>
+      )}
     </Canvas>
   )
 }
