@@ -13,6 +13,7 @@ Define your scene in a plain JSON config and render it as a React component or e
 - **Camera fly-to** — GSAP-animated camera moves with smooth target transitions
 - **HTML tooltips** — overlay per object, hover/click/always trigger, controls auto-pause
 - **Interactions** — click/hover a 3D object to fire events, switch cameras, play animations, or patch properties — no host JS needed
+- **AR and VR** — optional module: the scene on a table through a phone, or around you in a headset
 - **DOM event bus** — two-way communication without component refs
 - **TypeScript-first** — full type coverage, augmented HTMLElementEventMap
 
@@ -647,6 +648,54 @@ The position of the sun is accurate to about 0.01° (without refraction); bright
 Transparent materials let the sun through. `getSunInfo(settings)` returns `azimuth`, `elevation`, `sunrise` and
 `sunset` for your UI.
 
+### `xr`
+
+Augmented and virtual reality through WebXR. Shows an **AR** / **VR** button over the scene when the device supports
+it. Needs https (or localhost). Script tag: `modules/xr.iife.js`, `ICubeXr.xr`.
+
+```ts
+import { xr } from 'icube/modules/xr'
+
+modules: {
+  xr: {                      // {} is enough
+    ar?: false | {
+      scale?: number         // 1 scene unit = 1 m at 1; 0.02 is a 1:50 model on a table. Default: 1
+      anchor?: Vec3          // point of the scene put on the spot the viewer taps. Default: [0, 0, 0]
+      hide?: string[]        // ids of objects to leave out, e.g. the ground
+      usdz?: string          // URL of a USDZ file for iPhone and iPad, see below
+    }
+    vr?: false | {
+      position?: Vec3        // where the viewer stands (the floor, not the eyes). Default: below the camera, y = 0
+      target?: Vec3          // what the viewer faces. Default: target of the camera
+      speed?: number         // walking with the thumbstick in m/s, 0 = off. Default: 2
+    }
+    buttons?: boolean        // default: true
+    labels?: { ar?, vr?, exit?, move?, place? }  // texts of the buttons
+  }
+}
+```
+
+- **AR**: the scene follows the surface in front of the viewer, a tap puts it down. Then taps click objects.
+- **VR**: a controller points and clicks, the left stick walks, the right one turns.
+- Selection, hover and `interactions` work as with a mouse. Tooltips are HTML: they show on a phone, not in a headset.
+- Scene cameras, fly-tos and `postprocessing` have no effect during a session; the viewer is the camera.
+- **iPhone and iPad** have no WebXR. Give them the model as a USDZ file (Blender exports it) in `ar.usdz`, and the AR
+  button opens it in Apple's viewer: only the model in the size it has in the file, without interactions, `scale`,
+  `anchor` or `hide`. Serve it as `model/vnd.usdz+zip`. Without the file no button appears there.
+
+To try the playground on an Android phone, run `npm run dev` and connect the phone by USB with USB debugging on. In
+Chrome on the computer open `chrome://inspect/#devices`, and under *Port forwarding* add port `5173` to
+`localhost:5173` (the port Vite printed). Then open `http://localhost:5173/xr.html` in Chrome on the phone. An
+address like `http://192.168…` is not secure, so AR stays off there.
+
+For your own buttons set `buttons: false`. The command must be sent directly from a click:
+
+```js
+container.addEventListener('icube:xr', (e) => { arButton.hidden = !e.detail.ar })
+arButton.onclick = () =>
+  container.dispatchEvent(new CustomEvent('icube:cmd:xr', { detail: { mode: 'ar' } }))  // null = end
+```
+
 ---
 
 ## Command events (outside → scene)
@@ -663,6 +712,7 @@ Dispatch on the scene container element to control the scene programmatically.
 | `icube:cmd:update-object` | `{ id, ...Partial<SceneObjectConfig> }` | Patch object config |
 | `icube:cmd:update-config` | `Partial<SceneConfig>` | Patch scene config |
 | `icube:cmd:update-module` | `{ id, patch: object \| null }` | Patch settings of a module (null = off) |
+| `icube:cmd:xr` | `{ mode: 'ar' \| 'vr' \| null }` | Start or end AR/VR ([`xr`](#xr) module) |
 
 ```js
 const container = document.querySelector('#scene div')
@@ -697,6 +747,7 @@ Dispatched on the container element:
 | `icube:select` | `{ objectId: string \| null, objectConfig? }` |
 | `icube:hover` | `{ objectId: string \| null, objectConfig? }` |
 | `icube:camera` | `{ cameraId: string \| null }` — fires on ANY camera switch: cmd event, setCamera(), or a declarative interactions `setCamera` action |
+| `icube:xr` | `{ mode: 'ar' \| 'vr' \| null, ar: boolean, vr: boolean }` — running session and what can be started ([`xr`](#xr) module) |
 
 ```js
 container.addEventListener('icube:select', (e) => {
@@ -731,7 +782,7 @@ instance.updateModule(id: string, patch: object | null): void
 instance.playAnimation(id: string): void
 instance.pauseAnimation(id: string): void
 instance.stopAnimation(id: string): void
-instance.on(event: 'select' | 'hover' | 'ready' | 'camera', handler: Function): () => void
+instance.on(event: 'select' | 'hover' | 'ready' | 'camera' | 'xr', handler: Function): () => void
 instance.unmount(): void
 ```
 
@@ -779,4 +830,5 @@ Playground pages available at `http://localhost:5173`:
 | `/loading-vanilla.html` | Loading state — progress bar overlay, GLB + GLTF (vanilla) |
 | `/error-handling.html` | Error handling — broken URLs → wireframe placeholder + `icube:error` event panel (vanilla) |
 | `/fog.html` | Fog — linear / exp² with live near·far·density·color controls (vanilla) |
+| `/xr.html` | AR and VR module (vanilla) |
 | `/text.html` | 3D text — labels, title, multiline, outline (vanilla) |

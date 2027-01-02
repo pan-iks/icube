@@ -27,6 +27,8 @@ export interface SceneState {
   isLoading: boolean
   /** Loading progress 0–100 */
   loadingProgress: number
+  /** True during an AR/VR session (set by the xr module), when the device takes over rendering */
+  isPresenting: boolean
   /** Three.js Object3D refs registered as objects mount */
   objectRefs: Map<string, Object3D>
   /** Container DOM element — set by SceneConfigurator, used to dispatch object events */
@@ -43,6 +45,7 @@ export interface SceneState {
   setActiveCamera: (id: string | null) => void
   setLockedTooltipId: (id: string | null) => void
   setLoadingState: (isLoading: boolean, progress: number) => void
+  setPresenting: (isPresenting: boolean) => void
   setContainerEl: (el: HTMLElement | null) => void
   setCameraTarget: (target: Vec3) => void
   registerRef: (id: string, ref: Object3D) => void
@@ -91,6 +94,7 @@ function createSceneStore(initialConfig: SceneConfig) {
     lockedTooltipId: null,
     isLoading: false,
     loadingProgress: 0,
+    isPresenting: false,
     objectRefs: new Map(),
     containerEl: null,
     cameraTarget: initialConfig.camera.target ?? [0, 0, 0],
@@ -101,6 +105,7 @@ function createSceneStore(initialConfig: SceneConfig) {
     setActiveCamera: (id) => set({ activeCameraId: id }),
     setLockedTooltipId: (id) => set({ lockedTooltipId: id }),
     setLoadingState: (isLoading, progress) => set({ isLoading, loadingProgress: progress }),
+    setPresenting: (isPresenting) => set({ isPresenting }),
     setContainerEl: (el) => set({ containerEl: el }),
     setCameraTarget: (target) => set({ cameraTarget: target }),
 

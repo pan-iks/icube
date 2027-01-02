@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icube — AR and VR module</title>
+    <style>
+      * { margin: 0; box-sizing: border-box; }
+      body { height: 100vh; overflow: hidden; font: 14px system-ui, sans-serif; }
+      #app { position: fixed; inset: 0; }
+      #info { position: fixed; top: 20px; left: 20px; max-width: calc(100vw - 40px); padding: 10px 14px; border-radius: 10px; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <output id="info">Looking for AR and VR…</output>
+    <script>
+      // A phone has no console at hand: say on the page what went wrong
+      const say = (text) => (document.getElementById('info').textContent = text)
+      addEventListener('error', (e) => say(e.message ? `Error: ${e.message}` : `Could not load ${e.target.src || e.target.href}`), true)
+      addEventListener('unhandledrejection', (e) => say(`Error: ${e.reason}`))
+    </script>
+    <script type="module" src="./xr.ts"></script>
+  </body>
+</html>

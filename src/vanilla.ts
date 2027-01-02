@@ -50,7 +50,7 @@ export interface MountOptions {
   onError?: (detail: ModelErrorDetail) => void
 }
 
-export type IcubeEventType = 'select' | 'hover' | 'ready' | 'camera' | 'animation'
+export type IcubeEventType = 'select' | 'hover' | 'ready' | 'camera' | 'animation' | 'xr'
 
 export interface IcubeInstance {
   /** Replace the whole config (triggers re-render, no remount) */

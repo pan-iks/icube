@@ -787,6 +787,22 @@ export interface CmdSetCameraDetail {
   id: string | null
 }
 
+export type XrMode = 'ar' | 'vr'
+
+export interface CmdXrDetail {
+  /** Session to start – only from a click, browsers refuse it otherwise; null ends the current one */
+  mode: XrMode | null
+}
+
+export interface XrEvent {
+  /** Running session; stays null for the AR viewer of iOS, which is outside of the page */
+  mode: XrMode | null
+  /** AR can be started: the device has it and the settings allow it */
+  ar: boolean
+  /** VR can be started */
+  vr: boolean
+}
+
 export interface LoadingEventDetail {
   isLoading: boolean
   /** 0–100 */
@@ -816,6 +832,8 @@ declare global {
     'icube:animation': CustomEvent<AnimationLifecycleEvent>
     'icube:loading': CustomEvent<LoadingEventDetail>
     'icube:error': CustomEvent<ModelErrorDetail>
+    /** From the xr module: what the device supports, and when a session starts or ends */
+    'icube:xr': CustomEvent<XrEvent>
     'icube:cmd:select': CustomEvent<CmdSelectDetail>
     'icube:cmd:animate': CustomEvent<CmdAnimateDetail>
     'icube:cmd:camera': CustomEvent<CmdCameraDetail>
@@ -824,6 +842,8 @@ declare global {
     'icube:cmd:update-module': CustomEvent<CmdUpdateModuleDetail>
     'icube:cmd:set-controls': CustomEvent<CmdSetControlsDetail>
     'icube:cmd:set-camera': CustomEvent<CmdSetCameraDetail>
+    /** Needs the xr module */
+    'icube:cmd:xr': CustomEvent<CmdXrDetail>
     'icube:cmd:reset': CustomEvent<Record<string, never>>
   }
 }
