@@ -186,6 +186,7 @@ src/utils/
 src/modules/
   types.ts, api.ts            Module interface; the only door from modules to the core
   daylight/                   Sun, sky and shadows by place, date and time
+  xr/                         AR and VR through WebXR, without further dependencies
 src/index.ts                  React entry — re-exports SceneConfigurator + types
 src/vanilla.ts                Vanilla entry — mount/unmount/update/on
 playground/                   Dev examples (not part of library build)

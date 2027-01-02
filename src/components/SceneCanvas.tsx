@@ -38,7 +38,8 @@ interface SceneCanvasProps {
 
 export function SceneCanvas({ containerRef, grid, modules }: SceneCanvasProps) {
   const rendererConfig = useSceneStore((s) => s.config.renderer)
-  const hasPostprocessing = useSceneStore((s) => !!s.config.postprocessing)
+  // Effects render to the canvas; AR/VR needs the scene in the framebuffer of its session
+  const hasPostprocessing = useSceneStore((s) => !!s.config.postprocessing && !s.isPresenting)
   const setSelected = useSceneStore((s) => s.setSelected)
   const r = rendererConfig ?? {}
 
